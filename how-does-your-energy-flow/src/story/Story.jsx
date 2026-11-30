@@ -1,139 +1,182 @@
-import { useLayoutEffect, useRef } from 'react';
+import { useLayoutEffect, useEffect, useRef, useState } from 'react';
 import { gsap } from 'gsap';
 import { ScrollTrigger } from 'gsap/ScrollTrigger';
 import Stage from './Stage.jsx';
 import Globe from '../scene/Globe.jsx';
 import { buildTimeline } from './timeline.js';
-import { site, parts, chapters, shapes, practice } from '../content.js';
-import { MERIDIAN_ORDER, MERIDIAN_COLORS } from '../lib/meridians.js';
+import { site, parts, chapters, shapes, practice, nav, nw } from '../content.js';
+import { MERIDIAN_COLORS } from '../lib/meridians.js';
 import { CHAKRA_ORDER, CHAKRA_COLORS } from '../lib/poses.js';
+import { useEyes } from './eyes.js';
 
 gsap.registerPlugin(ScrollTrigger);
 
-const Beat = ({ id, pos = 'left', className = '', children }) => (
-  <section id={id} className={`beat pos-${pos} ${className}`}>{children}</section>
+const Card = ({ id, pos = 'l', c, kicker, title, children, className = '' }) => (
+  <section id={id} className={`beat card pos-${pos} ${className}`} style={c ? { '--c': c } : undefined}>
+    {kicker && <p className="kicker">{kicker}</p>}
+    {title && <h3>{nw(title)}</h3>}
+    {children}
+  </section>
 );
-const Kicker = ({ n, title }) => <p className="kicker">Chapter {n} · {title}</p>;
+const Head = ({ id, title, children, globe = true }) => (
+  <section id={id} className={`beat head ${globe ? 'with-globe' : ''}`}><h2>{nw(title)}</h2>{children}</section>
+);
+const Interlude = ({ id, children }) => <section id={id} className="beat interlude"><p>{nw(children)}</p></section>;
+const Part = ({ id, p }) => <section id={id} className="beat part"><p className="kicker">{p.kicker}</p><h2>{nw(p.title)}</h2></section>;
 
 export default function Story() {
   const root = useRef();
+  const api = useRef({});
+  const [active, setActive] = useState('intro');
+  const [navOn, setNavOn] = useState(false);
+
   useLayoutEffect(() => {
     const ctx = gsap.context(() => {
       const mm = gsap.matchMedia();
       mm.add({ mobile: '(max-width: 760px)', desktop: '(min-width: 761px)' }, (c) => {
-        const { tl, length } = buildTimeline(root.current, c.conditions.mobile);
+        const { tl, length, navAt, buildPaths } = buildTimeline(root.current, c.conditions.mobile);
         root.current.style.setProperty('--track', `${length}px`);
         const st = ScrollTrigger.create({
           trigger: root.current.querySelector('.track'), start: 'top top', end: () => `+=${length}`,
-          scrub: 0.8, animation: tl, invalidateOnRefresh: true,
-          onUpdate: (self) => { document.documentElement.style.setProperty('--progress', self.progress.toFixed(4)); },
+          scrub: 0.6, animation: tl, invalidateOnRefresh: true,
+          snap: { snapTo: 'labelsDirectional', inertia: false, duration: { min: 0.25, max: 0.9 }, delay: 0.15, ease: 'power1.inOut' },
+          onRefresh: buildPaths,
+          onUpdate: (self) => {
+            const t = tl.time();
+            setNavOn(t > (navAt.meridians ?? 10) - 3 && self.progress < 0.999);
+            let cur = 'intro'; for (const [k] of nav) if (navAt[k] !== undefined && t >= navAt[k] - 0.05) cur = k;
+            setActive(cur);
+          },
         });
+        api.current = { go: (k) => { if (navAt[k] === undefined) return; const y = st.start + (navAt[k] / tl.duration()) * (st.end - st.start); window.scrollTo({ top: y + 2, behavior: 'smooth' }); } };
         return () => { st.kill(); tl.kill(); };
       });
     }, root);
     return () => ctx.revert();
   }, []);
 
+  useEyes(root);
+
+  const go = (k) => (k === 'synthesis' ? document.getElementById('synthesis').scrollIntoView({ behavior: 'smooth' }) : api.current.go?.(k));
   const m = chapters.meridians, ch = chapters.chakras, ku = chapters.kundalini, tr = chapters.tree, au = chapters.aura, to = chapters.torus, me = chapters.merkaba;
+
   return (
     <div ref={root} className="story">
+      <nav className={`sidenav ${navOn ? 'on' : ''}`} aria-label="Sections">
+        <ol>{nav.map(([k, label]) => (
+          <li key={k}><button type="button" className={active === k ? 'active' : ''} aria-current={active === k ? 'step' : undefined} onClick={() => go(k)}><span className="dot" aria-hidden="true" /><span className="lbl">{label}</span></button></li>
+        ))}</ol>
+      </nav>
       <div className="track">
-        <div className="stage" aria-live="off">
+        <div className="stage">
           <Stage />
+          <svg className="dotlayer" aria-hidden="true"><path id="dotpath" fill="none" /><path id="dottrail" fill="none" /><circle id="dot" r="7" /></svg>
           <Globe />
-          <div className="mer-progress" id="mer-progress" aria-hidden="true">
-            {MERIDIAN_ORDER.map((id) => <span key={id} id={`mp-${id}`} />)}
-          </div>
-          <div className="breath-cue" id="breath-cue" aria-hidden="true"><span>{practice.breathing.cue[0]}</span><span>{practice.breathing.cue[1]}</span></div>
 
-          {/* Opening */}
-          <Beat id="b-title" pos="center" className="opening">
+          {/* Hero */}
+          <header id="hero" className="hero">
             <h1 className="title" aria-label={site.title.join(' ')}>
-              <span className="t-line">{site.title[0]} </span>
-              <span className="t-energy" data-text={site.title[1]}>{site.title[1]}</span>
-              <span className="t-line"> {site.title[2]}</span>
+              <span className="t-line l1" aria-hidden="true">{site.title[0].split(' ').map((w) => <span key={w} className="w" data-t={w}>{w}</span>)}</span>
+              <span className="t-line l2" aria-hidden="true"><span className="w energy" data-t="Energy">Energy</span> <span className="w" data-t="Flow?">Flow?</span></span>
             </h1>
-            <p className="lede">{site.opening}</p>
-            <p className="scroll-hint" aria-hidden="true">Scroll to begin</p>
-          </Beat>
-          <Beat id="b-p1"><p className="big">{site.passage1}</p></Beat>
-          <Beat id="b-p2"><p className="big">{site.passage2}</p></Beat>
-          <Beat id="b-part1" pos="center"><p className="kicker">{parts.one.kicker}</p><h2 className="part">{parts.one.title}</h2></Beat>
+            <p className="lede">{nw(site.opening)}</p>
+          </header>
+          <div className="hero-wave" id="hero-wave" aria-hidden="true">
+            <svg viewBox="0 0 1200 120" preserveAspectRatio="none"><path className="wv a" d={wavePath(1200, 60, 6, 18)} /><path className="wv b" d={wavePath(1200, 60, 9, 10)} /></svg>
+            <span className="launch" id="launch"><span /></span>
+            <p className="scroll-hint">Scroll to begin</p>
+          </div>
 
-          {/* Chapter 1 */}
-          <Beat id="b-mer-intro"><Kicker n={m.n} title="China" /><h2>{m.title}</h2><p>{m.intro}</p></Beat>
-          <Beat id="b-mer-trace"><p className="kicker">{m.listTitle}</p><p>Twelve principal meridians, traced on the front and back of the body. Watch qi travel along each route.</p></Beat>
-          {MERIDIAN_ORDER.map((id, i) => (
-            <Beat key={id} id={`b-mer-${id}`} className="label-card"><p className="kicker">{m.listTitle} · {i + 1} / 12</p><h3 className="swatch" style={{ '--c': MERIDIAN_COLORS[id] }}>{m.items[id][0]}</h3><p>{m.items[id][1]}</p></Beat>
+          <Card id="b-p1" pos="l" c="#FF6B5E"><p className="big">{nw(site.p1)}</p></Card>
+          <Card id="b-p2" pos="r" c="#F2802E"><p className="big">{nw(site.p2)}</p></Card>
+          <Part id="b-part1" p={parts.one} />
+
+          {/* 1 Qi & Meridians */}
+          <Head id="b-mer-head" title={m.title}><p className="lede-s">{nw(m.intro)}</p></Head>
+          {m.pairs.map((p, i) => (
+            <div key={i}>
+              <Card id={`b-mer-${i}a`} pos="l" c={MERIDIAN_COLORS[p.yin[0]]} kicker={`Yin · ${p.view === 'back' ? 'Back view' : 'Front view'}`} title={p.yin[1]}><p>{nw(p.yin[2])}</p></Card>
+              <Card id={`b-mer-${i}b`} pos="r" c={MERIDIAN_COLORS[p.yang[0]]} kicker="Yang" title={p.yang[1]}><p>{nw(p.yang[2])}</p></Card>
+            </div>
           ))}
-          <Beat id="b-mer-outro"><p className="big">{m.outro}</p></Beat>
+          <Interlude id="b-mer-out">{m.outro}</Interlude>
 
-          {/* Chapter 2 */}
-          <Beat id="b-ch-intro"><Kicker n={ch.n} title="India" /><h2>{ch.title}</h2><p>{ch.intro}</p></Beat>
+          {/* 2 Chakras */}
+          <Head id="b-ch-head" title={ch.title}><p className="lede-s">{nw(ch.intro)}</p></Head>
           {CHAKRA_ORDER.map((k, i) => (
-            <Beat key={k} id={`b-ch-${k}`} className="label-card"><p className="kicker">{ch.listTitle} · {i + 1} / 7</p><h3 style={{ '--c': CHAKRA_COLORS[k] }} className="swatch">{ch.items[k][0]}</h3><p className="meta">{ch.items[k][1]}</p><p>{ch.items[k][2]}</p></Beat>
+            <Card key={k} id={`b-ch-${k}`} pos={i % 2 ? 'r' : 'l'} c={CHAKRA_COLORS[k]} kicker={`${ch.items[k][1]} · ${ch.items[k][2]}`} title={`${ch.items[k][0]} Chakra`}><p>{nw(ch.items[k][3])}</p></Card>
           ))}
+          <Interlude id="b-ch-out">{ch.outro}</Interlude>
 
-          {/* Chapter 3 */}
-          <Beat id="b-ku-intro"><Kicker n={ku.n} title="India" /><h2>{ku.title}</h2><p>{ku.intro}</p></Beat>
-          {['sushumna', 'ida', 'pingala'].map((k) => (
-            <Beat key={k} id={`b-ku-${k}`} className="label-card"><p className="kicker">The three channels</p><h3>{ku.labels[k][0]}</h3><p>{ku.labels[k][1]}</p></Beat>
-          ))}
-          <Beat id="b-ku-support"><p className="big">{ku.support}</p></Beat>
+          {/* 3 Kundalini */}
+          <Head id="b-ku-head" title={ku.title}><p className="lede-s">{nw(ku.intro)}</p></Head>
+          <Card id="b-ku-rise" pos="r" c="#5BD45B"><p className="big">{nw(ku.rise)}</p></Card>
+          <Card id="b-ku-sushumna" pos="l" c="#F4F1EA" kicker={ku.kicker} title={ku.labels.sushumna[0]}><p>{nw(ku.labels.sushumna[1])}</p></Card>
+          <Card id="b-ku-ida" pos="l" c="#C9D7FF" kicker={ku.kicker} title={ku.labels.ida[0]}><p>{nw(ku.labels.ida[1])}</p></Card>
+          <Card id="b-ku-pingala" pos="r" c="#FFB45E" kicker={ku.kicker} title={ku.labels.pingala[0]}><p>{nw(ku.labels.pingala[1])}</p></Card>
+          <Interlude id="b-ku-out">{ku.outro}</Interlude>
 
-          {/* Chapter 4 */}
-          <Beat id="b-tr-intro"><Kicker n={tr.n} title="Jewish Kabbalah" /><h2>{tr.title}</h2><p>{tr.intro}</p></Beat>
+          {/* 4 Tree of Life */}
+          <Head id="b-tr-head" title={tr.title}><p className="lede-s">{nw(tr.intro)}</p></Head>
           {tr.groups.map((g, i) => (
-            <Beat key={i} id={`b-tr-g${i}`} className="label-card"><p className="kicker">{tr.groupTitles[i]}</p>
-              <ul className="sef">{g.map((k) => <li key={k}><strong>{tr.items[k][0]}</strong> — {tr.items[k][1]}</li>)}</ul></Beat>
+            <Card key={i} id={`b-tr-${i}`} pos={i % 2 ? 'r' : 'l'} c="#F5C542" title={g.title} className="tree-card">
+              <ul className="sef">{g.items.map(([k, n, t]) => <li key={k} data-sef={k}><strong>{n}</strong><span>{t}</span></li>)}</ul>
+            </Card>
           ))}
-          <Beat id="b-tr-note"><p>{tr.note}</p></Beat>
+          <Interlude id="b-tr-out">{tr.outro}</Interlude>
 
-          {/* Chapter 5 */}
-          <Beat id="b-au-intro"><Kicker n={au.n} title="Theosophy" /><h2>{au.title}</h2><p>{au.intro}</p></Beat>
+          {/* 5 Aura */}
+          <Head id="b-au-head" title={au.title}><p className="lede-s">{nw(au.intro)}</p></Head>
           {au.colors.map(([name, c, meaning], i) => (
-            <Beat key={name} id={`b-au-c${i}`} className="label-card"><p className="kicker">{au.listTitle}</p><h3 className="swatch" style={{ '--c': c }}>{name}</h3><p>{meaning}</p><p className="fine">{au.caveat}</p></Beat>
+            <Card key={name} id={`b-au-${i}`} pos={i % 2 ? 'r' : 'l'} c={c} kicker={au.kicker} title={name}><p>{nw(meaning)}</p></Card>
           ))}
-          <Beat id="b-au-source"><p className="fine">Source note: {au.source}</p></Beat>
 
-          {/* Chapter 6 */}
-          <Beat id="b-to-intro"><Kicker n={to.n} title={to.tag} /><h2>{to.title}</h2><p>{to.intro}</p></Beat>
-          <Beat id="b-to-connect"><p className="big">{to.connect}</p></Beat>
+          {/* 6 Torus */}
+          <Head id="b-to-head" title={to.title}><p className="lede-s">{nw(to.intro)}</p></Head>
+          {to.beats.map(([k, t], i) => <Card key={i} id={`b-to-${i}`} pos={i % 2 ? 'r' : 'l'} c="#8FA0FF" kicker={k}><p className="big">{nw(t)}</p></Card>)}
+          <Interlude id="b-to-out">{to.outro}</Interlude>
 
-          {/* Chapter 7 */}
-          <Beat id="b-me-intro"><Kicker n={me.n} title="Sacred geometry" /><h2>{me.title}</h2><p>{me.intro}</p></Beat>
-          <Beat id="b-me-source"><p className="fine">{me.source}</p></Beat>
+          {/* 7 Mer-Ka-Ba */}
+          <Head id="b-me-head" title={me.title}><p className="lede-s">{nw(me.intro)}</p></Head>
+          {me.beats.map(([k, t], i) => <Card key={i} id={`b-me-${i}`} pos={i % 2 ? 'r' : 'l'} c="#DCE4FF" kicker={k}><p className="big">{nw(t)}</p></Card>)}
+          <Interlude id="b-me-out">{me.outro}</Interlude>
 
           {/* Part Two */}
-          <Beat id="b-part2"><p className="kicker">{parts.two.kicker}</p><h2 className="part">{parts.two.title}</h2><p className="lede">{parts.two.copy}</p></Beat>
-          <Beat id="b-th-a"><p className="kicker">{shapes.think.title}</p><p className="chip tense">{shapes.think.la}</p><p className="big">{shapes.think.a}</p></Beat>
-          <Beat id="b-th-b"><p className="kicker">{shapes.think.title}</p><p className="chip calm">{shapes.think.lb}</p><p className="big">{shapes.think.b}</p></Beat>
-          <Beat id="b-sa-intro" pos="right"><p className="kicker">{shapes.say.title}</p><p className="big">{shapes.say.intro}</p></Beat>
-          <Beat id="b-sa-a" pos="right"><p className="phrase harsh">{shapes.say.pa}</p><p>{shapes.say.a}</p></Beat>
-          <Beat id="b-sa-b" pos="right"><p className="phrase soft">{shapes.say.pb}</p><p>{shapes.say.b}</p></Beat>
-          <Beat id="b-su-intro"><p className="kicker">{shapes.surround.title}</p><p className="big">{shapes.surround.intro}</p></Beat>
-          <Beat id="b-su-a"><p className="chip tense">Busy</p><p>{shapes.surround.a}</p></Beat>
-          <Beat id="b-su-b"><p className="chip calm">Quieter</p><p>{shapes.surround.b}</p></Beat>
+          <Part id="b-part2" p={parts.two} />
+          <Head id="b-th-head" title={shapes.think.title} globe={false} />
+          <Card id="b-th-a" pos="l" c="#FF6B5E"><p className="big">{nw(shapes.think.a.lead)}</p><ul className="ticks">{shapes.think.a.list.map((x) => <li key={x}>{x}</li>)}</ul></Card>
+          <Card id="b-th-b" pos="r" c="#36CFD6"><p className="big">{nw(shapes.think.b.lead)}</p><ul className="ticks calm">{shapes.think.b.list.map((x) => <li key={x}>{x}</li>)}</ul></Card>
+          <Head id="b-sa-head" title={shapes.say.title} globe={false}><p className="lede-s">{nw(shapes.say.intro)}</p></Head>
+          <Card id="b-sa-a" pos="r" c="#FF6B5E"><p className="phrase harsh">{shapes.say.a.phrase}</p><p>{nw(shapes.say.a.text)}</p></Card>
+          <Card id="b-sa-b" pos="l" c="#36CFD6"><p className="phrase soft">{shapes.say.b.phrase}</p><p>{nw(shapes.say.b.text)}</p></Card>
+          <Head id="b-su-head" title={shapes.surround.title} globe={false}><p className="lede-s">{nw(shapes.surround.intro)}</p></Head>
+          <Card id="b-su-a" pos="l" c="#FF6B5E"><p className="big">{nw(shapes.surround.a)}</p></Card>
+          <Card id="b-su-b" pos="r" c="#36CFD6"><p className="big">{nw(shapes.surround.b)}</p></Card>
 
           {/* Part Three */}
-          <Beat id="b-part3"><p className="kicker">{parts.three.kicker}</p><h2 className="part">{parts.three.title}</h2><p className="lede">{parts.three.copy}</p></Beat>
-          <Beat id="b-med"><p className="kicker">{practice.meditation.title}</p><p className="big">{practice.meditation.copy}</p></Beat>
-          <Beat id="b-br"><p className="kicker">{practice.breathing.title}</p><p>{practice.breathing.copy}</p><p className="fine">{practice.breathing.note}</p></Beat>
-          <Beat id="b-so"><p className="kicker">{practice.sound.title}</p><p className="big">{practice.sound.copy}</p></Beat>
-          <Beat id="b-freq"><p className="kicker">Frequency</p><p>{practice.sound.freq}</p>
-            <svg className="freq" viewBox="0 0 320 120" role="img" aria-label="A slow wave with few cycles above a fast wave with many cycles">
-              <path d={wave(2, 30)} stroke="#36CFD6" /><text x="0" y="56">{practice.sound.slow}</text>
-              <path d={wave(6, 90)} stroke="#A86BE8" /><text x="0" y="118">{practice.sound.fast}</text>
-            </svg>
-            <p className="fine">{practice.sound.scaleNote}</p></Beat>
+          <Part id="b-part3" p={parts.three} />
+          {[['med', practice.meditation], ['br', practice.breathing], ['mv', practice.movement]].map(([k, s]) => (
+            <div key={k}>
+              <Card id={`b-${k}`} pos="l" c="#B98BF5" title={s.title} className="titled"><p className="big">{nw(s.lead)}</p></Card>
+              {s.follow.map((f, i) => <Card key={i} id={`b-${k}-${i}`} pos={i % 2 ? 'l' : 'r'} c="#B98BF5" className="small"><p>{nw(f)}</p></Card>)}
+            </div>
+          ))}
+          <Card id="b-so" pos="l" c="#36CFD6" title={practice.sound.title} className="titled"><p className="big">{nw(practice.sound.lead)}</p></Card>
+          <Card id="b-freq" pos="r" c="#36CFD6" kicker="Frequency" className="freq-card"><p>{nw(practice.sound.freq)}</p>
+            <div className="freq" role="img" aria-label="A slow wave with few cycles above a fast wave with many cycles">
+              <svg viewBox="0 0 640 40" preserveAspectRatio="none"><path className="fw slow" d={wavePath(1280, 20, 4, 14)} /></svg><small>{practice.sound.slow}</small>
+              <svg viewBox="0 0 640 40" preserveAspectRatio="none"><path className="fw fast" d={wavePath(1280, 20, 8, 14)} /></svg><small>{practice.sound.fast}</small>
+            </div>
+          </Card>
+          <div className="breath-cue" id="breath-cue" aria-hidden="true"><span>{practice.breathing.cue[0]}</span><span>{practice.breathing.cue[1]}</span></div>
         </div>
       </div>
     </div>
   );
 }
 
-function wave(cycles, y) {
+export function wavePath(w, y, cycles, amp) {
   let d = `M0 ${y}`;
-  for (let i = 1; i <= 64; i++) { const x = (i / 64) * 320; d += ` L${x.toFixed(1)} ${(y + Math.sin((i / 64) * cycles * Math.PI * 2) * 14).toFixed(1)}`; }
+  for (let i = 1; i <= 200; i++) { const x = (i / 200) * w; d += ` L${x.toFixed(1)} ${(y + Math.sin((i / 200) * cycles * Math.PI * 2) * amp).toFixed(1)}`; }
   return d;
 }

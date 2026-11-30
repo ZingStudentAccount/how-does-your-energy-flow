@@ -1,288 +1,402 @@
-// The master scroll timeline. One unit of timeline time ≈ UNIT px of scroll.
-// Every tween is scrubbed, so scrolling backward reverses the whole story.
+// Master scroll timeline. Scrubbed, so scrolling backward reverses everything.
+// Labels mark "resting" points; ScrollTrigger snaps to them when you stop.
 import { gsap } from 'gsap';
 import { globeCtl } from '../scene/Globe.jsx';
-import { merkabaCtl } from '../scene/layers.jsx';
-import { regions } from '../content.js';
-import { MERIDIAN_ORDER, MERIDIAN_COLORS } from '../lib/meridians.js';
-import { CHAKRA_ORDER, faces, seated, standing } from '../lib/poses.js';
+import { merkabaCtl, snakeCtl, torusCtl } from '../scene/layers.jsx';
+import { regions, chapters } from '../content.js';
+import { MERIDIAN_ORDER } from '../lib/meridians.js';
+import { CHAKRA_ORDER, faces, standing, seated, sefirot, profile } from '../lib/poses.js';
 
-// Camera frames: cx/cy = world point to frame, h = world units visible vertically,
-// w = optional width limit, ax/ay = where that point sits on screen (0–1).
+const C = standing.chakras, SC = seated.chakras;
 const FR = {
-  peek: { cx: 500, cy: 186, h: 520, ax: 0.5, ay: 0.97, hM: 1, ayM: 0.97 },
-  rise: { cx: 500, cy: 190, h: 680, ax: 0.5, ay: 0.5, hM: 1.1, ayM: 0.42 },
-  full: { cx: 500, cy: 780, h: 1640, w: 1080, ax: 0.64, ay: 0.5 },
-  torso: { cx: 500, cy: 470, h: 1080, w: 900, ax: 0.64, ay: 0.5 },
-  wide: { cx: 500, cy: 640, h: 1880, w: 1300, ax: 0.64, ay: 0.5 },
-  face: { cx: 500, cy: 168, h: 400, ax: 0.64, ay: 0.5, hM: 1.2 },
-  profL: { cx: 520, cy: 270, h: 720, ax: 0.3, ay: 0.5 },
-  profR: { cx: 480, cy: 270, h: 720, ax: 0.7, ay: 0.5 },
-  seat: { cx: 500, cy: 860, h: 1150, w: 1000, ax: 0.64, ay: 0.5 },
-  seatEyes: { cx: 500, cy: 505, h: 430, ax: 0.64, ay: 0.5, hM: 1.2 },
-  seatChest: { cx: 500, cy: 860, h: 900, w: 820, ax: 0.64, ay: 0.5 },
-  seatBowl: { cx: 500, cy: 1040, h: 1400, w: 1000, ax: 0.64, ay: 0.5 },
+  below: { cx: 500, cy: 170, h: 470, ay: 1.6 },
+  peek: { cx: 500, cy: 150, h: 470, ay: 0.9 },
+  head: { cx: 500, cy: 210, h: 620, ay: 0.5 },
+  full: { cx: 500, cy: 770, h: 1640, w: 1300, ay: 0.5 },
+  chakra: (y) => ({ cx: 500, cy: y, h: 560, ay: 0.5 }),
+  kBase: { cx: 500, cy: C.root - 20, h: 620 },
+  kAll: { cx: 500, cy: 430, h: 1040 },
+  tree: (y, h = 680) => ({ cx: 500, cy: y, h }),
+  treeAll: { cx: 500, cy: 450, h: 1040 },
+  aura: { cx: 500, cy: 770, h: 1960, w: 1500 },
+  torus: { cx: 500, cy: 765, h: 1880, w: 2700 },
+  merkaba: { cx: 500, cy: 765, h: 2060, w: 2100 },
+  faceC: { cx: 500, cy: 170, h: 470 },
+  faceR: { cx: 500, cy: 170, h: 520, ax: 0.68 },
+  faceL: { cx: 500, cy: 170, h: 520, ax: 0.32 },
+  profR: { cx: 520, cy: 300, h: 680, ax: 0.3 },
+  profL: { cx: 480, cy: 300, h: 680, ax: 0.7 },
+  pov: { cx: 3500, cy: 540, h: 1000, w: 1450 },
+  seat: { cx: 500, cy: 870, h: 1260, w: 1150 },
+  seatEyes: { cx: 500, cy: 470, h: 470 },
+  seatChest: { cx: 500, cy: 820, h: 900 },
+  seatBowl: { cx: 500, cy: 960, h: 1400, w: 1150 },
 };
 
 export function buildTimeline(root, mobile) {
   const $ = (s) => root.querySelector(s);
-  const UNIT = mobile ? 92 : 105;
-  const fr = (k) => { const f = FR[k]; return mobile ? { ...f, ax: 0.5, ay: f.ayM ?? 0.36, h: f.h * (f.hM ?? 1.45), w: f.w ? f.w * 1.05 : undefined } : { ...f }; };
-
-  const cam = { w: 0, ...fr('peek') };
+  const UNIT = mobile ? 80 : 95;
+  const fr = (f) => mobile ? { ax: 0.5, ...f, ax: 0.5, ay: f.ay === undefined ? 0.36 : Math.min(f.ay, 1.6) * (f.ay > 0.8 ? 1 : 0.72), h: f.h * 1.5, w: f.w ? f.w * 1.02 : 0 } : { ax: 0.5, ay: 0.5, w: 0, ...f };
+  const cam = { ...fr(FR.below) };
   const camEl = $('#cam');
   const apply = () => {
-    const vw = window.innerWidth, vh = window.innerHeight;
-    let s = vh / cam.h; if (cam.w) s = Math.min(s, vw / cam.w);
+    const vw = innerWidth, vh = innerHeight; let s = vh / cam.h; if (cam.w) s = Math.min(s, vw / cam.w);
     camEl.setAttribute('transform', `translate(${(vw * cam.ax - cam.cx * s).toFixed(1)} ${(vh * cam.ay - cam.cy * s).toFixed(1)}) scale(${s.toFixed(4)})`);
   };
   const tl = gsap.timeline({ defaults: { ease: 'none' }, onUpdate: apply });
-  window.addEventListener('resize', apply);
-  const toCam = (k, at, dur = 1.6) => tl.to(cam, { ...fr(k), w: fr(k).w ?? 0, duration: dur, ease: 'power2.inOut' }, at);
+  addEventListener('resize', apply);
+  const toCam = (f, at, dur = 1.6, ease = 'power2.inOut') => tl.to(cam, { ...fr(f), duration: dur, ease }, at);
+
+  // controllers shared with the scene components
+  const mk = (merkabaCtl['s-'] ||= { scale: 0.05, spin: 0, disc: 0, rotU: 0.4, rotD: -0.4, active: false });
+  const sn = (snakeCtl['s-'] ||= { p: 0, awake: 0, active: false });
+  const to = (torusCtl['s-'] ||= { active: false, speed: 1 });
 
   // ---------- initial state ----------
-  gsap.set(root.querySelectorAll('.beat:not(#b-title)'), { autoAlpha: 0 });
-  gsap.set(['#s-back', '#s-profile', '#sl-profile', '#s-mer-back'], { scaleX: 0, svgOrigin: '500 0' });
-  gsap.set(['#s-aura', '#s-torus', '#s-merkaba', '#think', '#say', '#surround', '#s-chakras', '#s-k-coil', '#s-k-sush', '#globe', '#mer-progress', '#breath-cue'], { autoAlpha: 0 });
-  gsap.set('#s-tree [id^="s-sef-"]', { autoAlpha: 0 });
-  gsap.set(['#s-k-rise', '#s-k-ida', '#s-k-pin', '#s-meridians .route', '#s-tree .tpath', '#s-torus .tloop'], { opacity: 0 });
-  gsap.set('.globe-label', { autoAlpha: 0 });
+  gsap.set(root.querySelectorAll('.beat'), { autoAlpha: 0 });
+  gsap.set(['#s-back', '#s-mer-back', '#profR', '#profL'], { scaleX: 0, svgOrigin: '500 0' });
+  gsap.set(['#s-aura', '#s-torus', '#s-merkaba', '#think', '#sayR', '#sayL', '#s-chakras', '#s-tree', '#s-kundalini', '#s-meridians', '#globe', '.globe-label', '.g-pin', '#pin-contemporary', '#breath-cue', '#move', '#heartfield'], { autoAlpha: 0 });
+  gsap.set('#s-meridians .route', { strokeDashoffset: 1 });
+  gsap.set('.eye-open', { opacity: 1 }); gsap.set('.eye-closed', { opacity: 0 });
+  gsap.set('.beat.card', { yPercent: mobile ? 0 : -50 });
+  gsap.set('.beat.interlude, .beat.part', { xPercent: -50, yPercent: -50 });
   apply();
 
-  const T = (id, at, hold = 2.2) => {
-    tl.fromTo(`#${id}`, { autoAlpha: 0, y: 28 }, { autoAlpha: 1, y: 0, duration: 0.6, ease: 'power2.out', immediateRender: false }, at);
-    tl.to(`#${id}`, { autoAlpha: 0, y: -28, duration: 0.5, ease: 'power2.in' }, at + 0.6 + hold);
-    return at + 1.1 + hold;
+  let n = 0; const navAt = {};
+  const rest = (at) => tl.addLabel(`r${++n}`, at);
+  const inn = (sel, at, d = 0.7, y = 46) => tl.fromTo(sel, { autoAlpha: 0, y }, { autoAlpha: 1, y: 0, duration: d, ease: 'power2.out', immediateRender: false }, at);
+  const out = (sel, at, d = 0.55, y = -46) => tl.to(sel, { autoAlpha: 0, y, duration: d, ease: 'power2.in' }, at);
+  // cards (one or several shown together), with a snap point while they rest
+  const card = (ids, at, hold = 2.4) => {
+    ids = [].concat(ids).map((i) => `#${i}`);
+    ids.forEach((id, i) => inn(id, at + i * 0.3));
+    rest(at + 0.8 + (ids.length - 1) * 0.3 + hold * 0.4);
+    ids.forEach((id, i) => out(id, at + 0.8 + hold + i * 0.12));
+    return at + 1.45 + hold + (ids.length - 1) * 0.12;
   };
-  const region = (key, at) => {
-    const r = regions[key];
-    tl.to(globeCtl, { lon: r.lon, lat: r.lat, duration: 1.4, ease: 'power2.inOut' }, at);
-    tl.to(['.globe-label', '.g-pin', '#pin-contemporary'], { autoAlpha: 0, duration: 0.3 }, at);
-    tl.to(`#gl-${key}`, { autoAlpha: 1, duration: 0.4 }, at + 0.4);
-    tl.to(r.pin ? `#pin-${key}` : '#pin-contemporary', { autoAlpha: 1, duration: 0.4 }, at + 1);
+  // section opener: big title top-left, the globe turns from the last place to this one
+  const head = (id, at, hold = 2.8, region) => {
+    inn(`#${id}`, at, 0.8, 30);
+    if (region) {
+      const r = regions[region];
+      tl.fromTo('#globe', { autoAlpha: 0, y: 20 }, { autoAlpha: 1, y: 0, duration: 0.6, immediateRender: false }, at);
+      tl.to(['.globe-label', '.g-pin', '#pin-contemporary'], { autoAlpha: 0, duration: 0.3 }, at + 0.5);
+      tl.to(globeCtl, { lon: r.lon, lat: r.lat, duration: 1.3, ease: 'power2.inOut' }, at + 0.5);
+      tl.to(`#gl-${region}`, { autoAlpha: 1, duration: 0.4 }, at + 1.1);
+      tl.to(r.pin ? `#pin-${region}` : '#pin-contemporary', { autoAlpha: 1, duration: 0.4 }, at + 1.4);
+      tl.to('#globe', { autoAlpha: 0, y: -20, duration: 0.5 }, at + 0.8 + hold);
+    }
+    rest(at + 1.5 + hold * 0.3);
+    out(`#${id}`, at + 0.8 + hold, 0.6, -60);
+    return at + 1.5 + hold;
   };
-  const turn = (from, to, at, extra = []) => {
-    tl.to([from, ...extra.map((e) => e[0])], { scaleX: 0, svgOrigin: '500 0', duration: 0.45, ease: 'power1.in' }, at);
-    tl.to([to, ...extra.map((e) => e[1])], { scaleX: 1, svgOrigin: '500 0', duration: 0.45, ease: 'power1.out' }, at + 0.45);
+  // closing line: rises up the screen like an end crawl
+  const interlude = (id, at, dur = 4) => {
+    tl.fromTo(`#${id}`, { y: mobile ? 260 : 360 }, { y: mobile ? -260 : -360, duration: dur, ease: 'none', immediateRender: false }, at);
+    tl.fromTo(`#${id}`, { autoAlpha: 0 }, { autoAlpha: 1, duration: dur * 0.25, immediateRender: false }, at);
+    tl.to(`#${id}`, { autoAlpha: 0, duration: dur * 0.25 }, at + dur * 0.75);
+    rest(at + dur * 0.5);
+    return at + dur;
+  };
+  const show = (sel, at, d = 0.6, o = 1) => tl.to(sel, { autoAlpha: o, duration: d }, at);
+  const hide = (sel, at, d = 0.6) => tl.to(sel, { autoAlpha: 0, duration: d }, at);
+  const turn = (from, to, at) => {
+    tl.to(from, { scaleX: 0, svgOrigin: '500 0', duration: 0.5, ease: 'power1.in' }, at);
+    tl.to(to, { scaleX: 1, svgOrigin: '500 0', duration: 0.5, ease: 'power1.out' }, at + 0.5);
     return at + 1;
   };
+  const morph = (prefix, state, at, d = 0.8) => ['browL', 'browR', 'mouth'].forEach((p) => tl.to(`#${prefix}${p}`, { attr: { d: faces[state][p] }, duration: d, ease: 'power2.inOut' }, at));
+  const eyes = (open, at) => { tl.to('#s-face .eye-open', { opacity: open ? 1 : 0, duration: 0.35 }, at); tl.to('#s-face .eye-closed', { opacity: open ? 0 : 1, duration: 0.35 }, at); };
 
-  let t = 0;
-  // ---------- Opening ----------
-  tl.to('#b-title', { autoAlpha: 0, y: -80, duration: 1 }, 0.3);
-  toCam('rise', 0.6, 1.4);
-  toCam('full', 2.0, 1.9);
-  t = T('b-p1', 3.6, 2.4);
-  t = T('b-p2', t, 2.4);
-  t = T('b-part1', t, 1.6);
-
-  // ---------- Chapter 1: Qi & Meridians ----------
-  tl.to('#globe', { autoAlpha: 1, duration: 0.6 }, t);
-  region('china', t);
-  const intro1 = t;
-  t = T('b-mer-intro', t, 2.8);
-  tl.set('#s-meridians .route', { opacity: 0.85 }, intro1 + 1.75);
-  tl.to('#s-mer-front .route', { strokeDashoffset: 0, duration: 3, stagger: 0.06, ease: 'power1.inOut' }, intro1 + 1.8);
-  t = T('b-mer-trace', t, 2.2);
-  tl.fromTo('#s-mer-front .spark', { strokeDashoffset: 1.06, opacity: 1 }, { strokeDashoffset: -0.06, duration: 2.2, stagger: 0.03, immediateRender: false }, t - 2.6);
-  tl.to('#s-mer-front .spark', { opacity: 0, duration: 0.2 }, t - 0.3);
-  tl.to('#mer-progress', { autoAlpha: 1, duration: 0.4 }, t);
-  tl.to('.s-mer', { opacity: 0.18, duration: 0.4 }, t);
-  let view = 'front', backTraced = false;
-  const turnTo = (v, at) => {
-    const ext = [['#s-mer-front', '#s-mer-back']];
-    const r = v === 'back' ? turn('#s-front', '#s-back', at, ext) : turn('#s-back', '#s-front', at, [['#s-mer-back', '#s-mer-front']]);
-    if (v === 'back' && !backTraced) { tl.to('#s-mer-back .route', { strokeDashoffset: 0, duration: 0.9, stagger: 0.04 }, at + 0.5); backTraced = true; }
-    view = v; return r;
+  // ================= HERO: the dot carries you to the first two cards =================
+  const dot = $('#dot'), dpath = $('#dotpath'), trail = $('#dottrail');
+  const dp = { u: 0 }; let frac = [0.4, 0.75];
+  const buildPaths = () => {
+    const W = innerWidth, H = innerHeight, l = $('#launch').getBoundingClientRect(), a = $('#b-p1').getBoundingClientRect(), b = $('#b-p2').getBoundingClientRect();
+    const s = [l.left + l.width / 2, l.top + l.height / 2];
+    const p1 = mobile ? [a.left + a.width / 2, a.top - 22] : [a.right + 26, a.top + a.height / 2];
+    const p2 = mobile ? [b.left + b.width / 2, b.top - 22] : [b.left - 26, b.top + b.height / 2];
+    const p3 = [W / 2, H * 0.42];
+    const seg1 = `M${s} C${s[0]} ${s[1] - H * 0.25} ${p1[0] + 140} ${p1[1] + 120} ${p1}`;
+    const seg2 = ` C${p1[0] + 60} ${p1[1] - 140} ${p2[0] - 160} ${p2[1] - 160} ${p2}`;
+    const seg3 = ` C${p2[0] - 80} ${p2[1] + 120} ${p3[0] + 40} ${p3[1] + 160} ${p3}`;
+    const tmp = (d) => { dpath.setAttribute('d', d); return dpath.getTotalLength(); };
+    const L1 = tmp(seg1), L12 = tmp(seg1 + seg2), L = tmp(seg1 + seg2 + seg3);
+    frac = [L1 / L, L12 / L];
+    trail.setAttribute('d', seg1 + seg2 + seg3);
+    drawDot();
   };
-  const needs = { smallIntestine: 'back', kidney: 'front', tripleEnergizer: 'back', liver: 'front' };
-  for (const id of MERIDIAN_ORDER) {
-    if (needs[id] && needs[id] !== view) t = turnTo(needs[id], t);
-    tl.to(`.s-mer-${id}`, { opacity: 1, duration: 0.3 }, t);
-    tl.to(`.s-mer-${id} .route`, { strokeWidth: 6, duration: 0.3 }, t);
-    tl.to(`.s-mer-${id} .route`, { strokeWidth: 2.4, duration: 0.3 }, t + 2);
-    tl.fromTo(`#s-mer-${view} .s-mer-${id} .spark`, { strokeDashoffset: 1.06, opacity: 1 }, { strokeDashoffset: -0.06, duration: 1.4, immediateRender: false }, t + 0.2);
-    tl.set(`#s-mer-${view} .s-mer-${id} .spark`, { opacity: 0 }, t + 1.7);
-    tl.to(`#mp-${id}`, { backgroundColor: MERIDIAN_COLORS[id], scale: 1.5, duration: 0.3 }, t);
-    tl.to(`#mp-${id}`, { scale: 1, duration: 0.3 }, t + 1.9);
-    const end = T(`b-mer-${id}`, t, 1.3);
-    tl.to(`.s-mer-${id}`, { opacity: 0.35, duration: 0.3 }, end - 0.4);
-    t = end - 0.2;
-  }
-  tl.to('.s-mer', { opacity: 1, duration: 0.6 }, t);
-  tl.to('#mer-progress', { autoAlpha: 0, duration: 0.4 }, t);
-  t = T('b-mer-outro', t, 1.8);
+  const drawDot = () => {
+    const L = dpath.getTotalLength(); if (!L) return;
+    const pt = dpath.getPointAtLength(dp.u * L);
+    dot.setAttribute('cx', pt.x.toFixed(1)); dot.setAttribute('cy', pt.y.toFixed(1));
+    trail.setAttribute('stroke-dasharray', `${Math.min(170, dp.u * L)} ${L}`); trail.setAttribute('stroke-dashoffset', -(dp.u * L - Math.min(170, dp.u * L)));
+  };
+  buildPaths();
+  navAt.intro = 0;
+  rest(0);
+  tl.to('#hero', { autoAlpha: 0, y: -120, duration: 1.1, ease: 'power2.in' }, 0.2);
+  tl.to('#hero-wave .scroll-hint', { autoAlpha: 0, duration: 0.4 }, 0.1);
+  tl.to('#launch', { autoAlpha: 0, duration: 0.2 }, 0.75);
+  tl.fromTo(dot, { opacity: 0 }, { opacity: 1, duration: 0.1, immediateRender: false }, 0.7);
+  tl.to(dp, { u: () => frac[0], duration: 1.5, ease: 'power2.inOut', onUpdate: drawDot }, 0.75);
+  let t = card('b-p1', 1.9, 2.4);
+  tl.to(dp, { u: () => frac[1], duration: 1.2, ease: 'power2.inOut', onUpdate: drawDot }, t - 1.1);
+  t = card('b-p2', t, 2.4);
+  tl.to(dp, { u: 1, duration: 1.1, ease: 'power2.inOut', onUpdate: drawDot }, t - 1.1);
+  tl.to('#hero-wave', { autoAlpha: 0, y: 60, duration: 1 }, t - 1.2);
+  tl.to([dot, trail], { opacity: 0, duration: 0.4 }, t - 0.1);
 
-  // ---------- Chapter 2: Chakras ----------
-  tl.to('#s-meridians', { opacity: 0.2, duration: 0.8 }, t);
-  toCam('torso', t, 1.6);
-  t = T('b-ch-intro', t, 2.8);
-  region('india', t - 2.6);
-  tl.to('#s-chakras', { autoAlpha: 1, duration: 0.8 }, t - 1.2);
-  for (const k of CHAKRA_ORDER) {
-    tl.fromTo(`#s-chakra-${k} .lit`, { opacity: 0, scale: 0.2, svgOrigin: '0 0' }, { opacity: 1, scale: 1, duration: 0.6, ease: 'back.out(2)', immediateRender: false }, t);
-    t = T(`b-ch-${k}`, t, 1.7) - 0.2;
-  }
-  t += 0.8;
-
-  // ---------- Chapter 3: Kundalini ----------
-  const c = standing.chakras;
-  t = T('b-ku-intro', t, 2.6);
-  tl.to('#s-chakras .lit', { opacity: 0.35, duration: 0.6 }, t - 2.8);
-  tl.to('#s-k-coil', { autoAlpha: 1, duration: 0.6 }, t - 2.6);
-  tl.to('#s-k-coil', { scale: 1.12, svgOrigin: `500 ${c.root + 18}`, duration: 0.5, ease: 'sine.inOut' }, t - 1);
-  tl.to('#s-k-coil', { scale: 1, duration: 0.5, ease: 'sine.inOut' }, t - 0.5);
-  const rise = $('#s-k-rise'), head = $('#s-k-head'), len = rise.getTotalLength();
-  const k = { p: 0 };
-  tl.set(head, { opacity: 1 }, t);
-  tl.set(rise, { opacity: 1 }, t);
-  tl.to(k, {
-    p: 1, duration: 3.2, ease: 'power1.inOut',
-    onUpdate: () => { rise.style.strokeDashoffset = 1 - k.p; const pt = rise.getPointAtLength(k.p * len); head.setAttribute('transform', `translate(${pt.x} ${pt.y - 6})`); },
-  }, t);
-  tl.to('#s-k-coil', { autoAlpha: 0, duration: 1.2 }, t + 0.2);
-  CHAKRA_ORDER.forEach((key, i) => {
-    const at = t + 0.2 + (i / 6) * 2.8;
-    tl.to(`#s-chakra-${key} .lit`, { opacity: 1, scale: 1.45, svgOrigin: '0 0', duration: 0.25 }, at);
-    tl.to(`#s-chakra-${key} .lit`, { scale: 1, duration: 0.35 }, at + 0.25);
-  });
-  t += 3.4;
-  tl.to('#s-k-sush', { autoAlpha: 1, duration: 0.5 }, t);
-  tl.set(['#s-k-ida', '#s-k-pin'], { opacity: 1 }, t);
-  tl.to(['#s-k-ida', '#s-k-pin'], { strokeDashoffset: 0, duration: 1.6, ease: 'power1.inOut' }, t);
-  t = T('b-ku-sushumna', t + 0.4, 1.6);
-  t = T('b-ku-ida', t, 1.6);
-  t = T('b-ku-pingala', t, 1.6);
-  t = T('b-ku-support', t, 2.2);
-
-  // ---------- Chapter 4: Tree of Life ----------
-  tl.to(['#s-kundalini'], { opacity: 0.3, duration: 0.6 }, t);
-  toCam('full', t, 1.6);
-  region('kabbalah', t);
-  t = T('b-tr-intro', t, 2.8);
-  tl.to('#s-tree [id^="s-sef-"]', { autoAlpha: 0.45, duration: 0.8, stagger: 0.08 }, t - 2.6);
-  tl.set('#s-tree .tpath', { opacity: 1 }, t - 1.65);
-  tl.to('#s-tree .tpath', { strokeDashoffset: 0, duration: 2, stagger: 0.05, ease: 'power1.inOut' }, t - 1.6);
-  const groups = [['keter', 'chokhmah', 'binah'], ['chesed', 'gevurah', 'tiferet'], ['netzach', 'hod', 'yesod'], ['malkhut']];
-  groups.forEach((g, i) => {
-    tl.to(g.map((s) => `#s-sef-${s}`), { autoAlpha: 1, duration: 0.4 }, t);
-    tl.to(g.map((s) => `#s-sef-${s} .glowring`), { opacity: 0.8, duration: 0.4 }, t);
-    tl.to(g.map((s) => `#s-sef-${s} .glowring`), { opacity: 0.3, duration: 0.4 }, t + 2.1);
-    t = T(`b-tr-g${i}`, t, 1.8) - 0.2;
-  });
-  tl.to('#s-chakras .lit', { opacity: 1, duration: 0.6 }, t);
-  t = T('b-tr-note', t, 1.8);
-
-  // ---------- Chapter 5: Aura ----------
-  tl.to(['#s-tree', '#s-kundalini'], { opacity: 0.18, duration: 0.8 }, t);
-  tl.to('#s-chakras', { opacity: 0.4, duration: 0.8 }, t);
-  toCam('wide', t, 1.8);
-  region('theosophy', t);
-  t = T('b-au-intro', t, 2.6);
-  tl.fromTo('#s-aura', { autoAlpha: 0, scale: 0.8, svgOrigin: '500 760' }, { autoAlpha: 0.55, scale: 0.86, duration: 1, immediateRender: false }, t - 2.8);
-  tl.to('#s-aura', { autoAlpha: 1, scale: 1, duration: 1.4, ease: 'power2.out' }, t - 1.6);
-  const colors = ['#E2453C', '#F2802E', '#F5C542', '#3DBE7A', '#36CFD6', '#A86BE8'];
-  colors.forEach((col, i) => {
-    tl.to('#s-aura-tint', { attr: { fill: col }, opacity: 0.32, duration: 0.5 }, t);
-    t = T(`b-au-c${i}`, t, 1.3) - 0.2;
-  });
-  tl.to('#s-aura-tint', { opacity: 0.16, duration: 0.5 }, t);
-  t = T('b-au-source', t, 1.8);
-
-  // ---------- Chapter 6: Torus ----------
-  region('contemporary', t);
-  tl.to('#s-aura', { opacity: 0.55, duration: 0.8 }, t);
-  tl.to('#s-torus', { autoAlpha: 1, duration: 0.4 }, t);
-  tl.set('#s-torus .tloop', { opacity: 1 }, t + 0.25);
-  tl.to('#s-torus .tloop', { strokeDashoffset: 0, duration: 2.4, stagger: 0.06, ease: 'power1.inOut' }, t + 0.3);
-  t = T('b-to-intro', t, 3);
-  const flow = $('#s-t-flow'), dot = $('#s-t-dot'), flen = flow.getTotalLength();
-  tl.fromTo(flow, { opacity: 1, strokeDashoffset: 1.12 }, { strokeDashoffset: -0.12, duration: 2.2, immediateRender: false }, t);
-  const d = { p: 0 };
-  tl.set(dot, { opacity: 1 }, t + 0.4);
-  tl.to(d, { p: 1, duration: 3.4, ease: 'none', onUpdate: () => { const pt = flow.getPointAtLength(d.p * flen); dot.setAttribute('cx', pt.x); dot.setAttribute('cy', pt.y); } }, t + 0.4);
-  t = T('b-to-connect', t + 0.6, 2.6);
-
-  // ---------- Chapter 7: Mer-Ka-Ba ----------
-  const mk = merkabaCtl['s-'];
-  tl.to(['#s-aura', '#s-torus'], { opacity: 0.4, duration: 0.8 }, t);
-  tl.set(flow, { opacity: 0 }, t);
-  tl.to('#s-merkaba', { autoAlpha: 1, duration: 0.5 }, t);
-  tl.fromTo(mk, { scale: 0.08, spin: 0 }, { scale: 1, spin: 1, duration: 2.6, ease: 'power2.inOut', immediateRender: false }, t + 0.3);
-  t = T('b-me-intro', t, 3);
-  t = T('b-me-source', t, 1.8);
-  // the complete layered figure
-  tl.to('#s-chakras', { opacity: 1, duration: 0.6 }, t);
-  tl.to(['#s-tree', '#s-kundalini'], { opacity: 0.45, duration: 0.6 }, t);
-  tl.to('#s-meridians', { opacity: 0.4, duration: 0.6 }, t);
+  // ================= PART ONE header rises; the head peeks up, eyes alive =================
+  t = interlude('b-part1', t - 0.2, 4.4);
+  toCam(FR.peek, t - 3.2, 1.6, 'power2.out');
+  toCam(FR.head, t - 1.2, 1.4);
+  toCam(FR.full, t + 0.2, 1.8);
   t += 2.2;
 
-  // ---------- Part Two: What shapes your energy ----------
-  tl.to(['#s-aura', '#s-torus', '#s-merkaba', '#s-tree', '#s-chakras', '#s-kundalini', '#s-meridians', '#globe'], { autoAlpha: 0, duration: 1 }, t);
-  toCam('face', t, 2);
-  t = T('b-part2', t + 0.4, 2.4);
-  tl.to('#think', { autoAlpha: 1, duration: 0.5 }, t);
-  const morph = (state, at) => ['browL', 'browR', 'eyeL', 'eyeR', 'mouth'].forEach((p) => tl.to(`#s-${p}`, { attr: { d: faces[state][p] }, duration: 0.8, ease: 'power2.inOut' }, at));
-  morph('tense', t); tl.to('#think-tense', { opacity: 1, duration: 0.5 }, t);
-  t = T('b-th-a', t, 2.4);
-  morph('calm', t); tl.to('#think-tense', { opacity: 0, duration: 0.5 }, t); tl.to('#think-calm', { opacity: 1, duration: 0.6 }, t + 0.3);
-  t = T('b-th-b', t, 2.4);
-  // What you say — turn into profile, placed on the left
-  tl.to('#think', { autoAlpha: 0, duration: 0.4 }, t);
-  toCam('profL', t, 1.6);
-  turn('#s-front', '#s-profile', t + 0.4);
-  tl.to('#say', { autoAlpha: 1, duration: 0.4 }, t + 1.2);
-  t = T('b-sa-intro', t + 0.8, 2.2);
-  tl.to('#say-harsh', { opacity: 1, duration: 0.4 }, t);
-  t = T('b-sa-a', t, 2);
-  tl.to('#say-harsh', { opacity: 0, duration: 0.4 }, t); tl.to('#say-soft', { opacity: 1, duration: 0.5 }, t + 0.2);
-  t = T('b-sa-b', t, 2);
-  // What surrounds you — move to the opposite side
-  tl.to('#say', { autoAlpha: 0, duration: 0.4 }, t);
-  toCam('profR', t, 1.6);
-  turn('#s-profile', '#sl-profile', t + 0.3);
-  tl.to('#surround', { autoAlpha: 1, duration: 0.4 }, t + 1);
-  t = T('b-su-intro', t + 0.8, 2.2);
-  tl.to('#sur-busy', { opacity: 1, duration: 0.5 }, t);
-  tl.to('#sl-profile', { y: -6, duration: 0.6 }, t);
-  t = T('b-su-a', t, 2);
-  tl.to('#sur-busy', { opacity: 0, duration: 0.6 }, t); tl.to('#sur-calm', { opacity: 1, duration: 0.6 }, t + 0.3);
-  tl.to('#sl-profile', { y: 8, duration: 0.8, ease: 'power2.out' }, t);
-  t = T('b-su-b', t, 2.2);
+  // ================= 1. QI & MERIDIANS =================
+  navAt.meridians = t;
+  show('#s-meridians', t, 0.3);
+  tl.to('#s-mer-front .route', { strokeDashoffset: 0, duration: 2, stagger: 0.03, ease: 'power1.inOut' }, t + 0.2);
+  t = head('b-mer-head', t, 3, 'china');
+  let view = 'front';
+  chapters.meridians.pairs.forEach((p, i) => {
+    if (p.view !== view) {
+      t = p.view === 'back' ? turn(['#s-front', '#s-mer-front'], ['#s-back', '#s-mer-back'], t) : turn(['#s-back', '#s-mer-back'], ['#s-front', '#s-mer-front'], t);
+      if (p.view === 'back' && view === 'front') tl.to('#s-mer-back .route', { strokeDashoffset: 0, duration: 0.6 }, t - 0.5);
+      view = p.view;
+    }
+    tl.to('#s-meridians .mer', { opacity: 0.12, duration: 0.4 }, t);
+    tl.to([`#s-meridians .mer-${p.yin[0]}`, `#s-meridians .mer-${p.yang[0]}`], { opacity: 1, duration: 0.4 }, t);
+    tl.to([`#s-meridians .mer-${p.yin[0]} .route`, `#s-meridians .mer-${p.yang[0]} .route`], { strokeWidth: 5.5, duration: 0.4 }, t);
+    tl.to([`#s-meridians .mer-${p.yin[0]} .route`, `#s-meridians .mer-${p.yang[0]} .route`], { strokeWidth: 2.6, duration: 0.4 }, t + 3);
+    t = card([`b-mer-${i}a`, `b-mer-${i}b`], t, 2.4) - 0.3;
+  });
+  if (view === 'back') t = turn(['#s-back', '#s-mer-back'], ['#s-front', '#s-mer-front'], t);
+  tl.to('#s-meridians .mer', { opacity: 1, duration: 0.6 }, t);
+  tl.to('#s-front', { opacity: 0.35, duration: 0.8 }, t + 0.4);
+  t = interlude('b-mer-out', t + 0.3, 4.2);
+  tl.to('#s-front', { opacity: 1, duration: 0.6 }, t - 0.6);
+  hide('#s-meridians', t - 0.6, 0.6);
 
-  // ---------- Part Three: Working with your energy ----------
-  tl.to('#surround', { autoAlpha: 0, duration: 0.5 }, t);
-  tl.to('#sl-profile', { scaleX: 0, duration: 0.45 }, t);
-  tl.set('#s-front', { scaleX: 1, opacity: 0, y: 0 }, t + 0.45);
-  toCam('full', t, 1.6);
-  tl.to('#s-front', { opacity: 1, duration: 0.5 }, t + 0.5);
-  t = T('b-part3', t + 0.4, 2.2);
-  // into seated meditation
-  tl.to('#s-front', { opacity: 0, y: 160, scaleY: 0.85, svgOrigin: '500 1460', duration: 1.4, ease: 'power2.inOut' }, t);
-  tl.fromTo('#seatedWrap', { opacity: 0, y: -60 }, { opacity: 1, y: 0, duration: 1.4, ease: 'power2.inOut', immediateRender: false }, t + 0.3);
-  toCam('seat', t, 1.8);
-  t += 1.8;
+  // ================= 2. CHAKRAS: camera pans up the body =================
+  navAt.chakras = t;
+  toCam(FR.full, t, 0.8);
+  t = head('b-ch-head', t, 2.8, 'india');
+  show('#s-chakras', t - 2.4, 0.8);
+  CHAKRA_ORDER.forEach((k, i) => {
+    toCam(FR.chakra(C[k]), t, 1.2);
+    tl.fromTo(`#s-chakra-${k} .lit`, { opacity: 0, scale: 0.3, svgOrigin: '0 0' }, { opacity: 1, scale: 1, duration: 0.6, ease: 'back.out(2)', immediateRender: false }, t + 0.6);
+    tl.to(`#s-chakra-${k} .ring`, { opacity: 0, duration: 0.3 }, t + 0.6);
+    t = card(`b-ch-${k}`, t + 0.4, 2.1) - 0.3;
+  });
+  toCam(FR.full, t, 1.6);
+  t = interlude('b-ch-out', t + 0.4, 4.2);
+  hide('#s-chakras', t - 0.6, 0.6);
+
+  // ================= 3. KUNDALINI (seen from behind, up the spine) =================
+  navAt.kundalini = t;
+  t = turn('#s-front', '#s-back', t);
+  toCam(FR.kBase, t - 0.6, 1.6);
+  show('#s-kundalini', t, 0.4);
+  tl.set(sn, { active: true }, t);
+  tl.set('#s-kundalini .snake', { opacity: 1 }, t);
+  tl.set(['#s-kundalini .ida', '#s-kundalini .pin', '#s-kundalini .ch-sush'], { opacity: 0 }, t);
+  t = head('b-ku-head', t, 3, 'india');
+  tl.to(sn, { awake: 1, duration: 0.8 }, t - 1.8);
+  // ascent: the camera follows the head up the spine
+  const riseAt = t;
+  tl.to(sn, { p: 1, duration: 3.6, ease: 'power1.inOut' }, riseAt);
+  toCam(FR.chakra(C.heart), riseAt, 1.8, 'power1.in');
+  toCam(FR.kAll, riseAt + 1.8, 1.8, 'power1.out');
+  t = card('b-ku-rise', riseAt + 0.4, 3.2);
+  tl.to('#s-kundalini .ch-sush', { opacity: 1, duration: 0.6 }, t);
+  t = card('b-ku-sushumna', t, 2.2);
+  tl.to('#s-kundalini .ida', { opacity: 1, duration: 0.2 }, t);
+  tl.fromTo('#s-kundalini .ida', { strokeDashoffset: 1 }, { strokeDashoffset: 0, duration: 1.4, immediateRender: false }, t);
+  t = card('b-ku-ida', t, 2.2);
+  tl.to('#s-kundalini .pin', { opacity: 1, duration: 0.2 }, t);
+  tl.fromTo('#s-kundalini .pin', { strokeDashoffset: 1 }, { strokeDashoffset: 0, duration: 1.4, immediateRender: false }, t);
+  t = card('b-ku-pingala', t, 2.2);
+  tl.to('#s-back', { opacity: 0.25, duration: 0.8 }, t);
+  t = interlude('b-ku-out', t + 0.2, 4.6);
+  hide('#s-kundalini', t - 0.8, 0.6);
+  tl.set(sn, { active: false }, t);
+  tl.to('#s-back', { opacity: 1, duration: 0.6 }, t - 0.6);
+  t = turn('#s-back', '#s-front', t - 0.2);
+
+  // ================= 4. TREE OF LIFE: camera pans down from the crown =================
+  navAt.tree = t;
+  const sf = sefirot.standing;
+  toCam(FR.tree(sf.keter[1] + 110, 620), t - 0.6, 1.4);
+  show('#s-tree', t, 0.5);
+  t = head('b-tr-head', t, 2.8, 'kabbalah');
+  tl.to('#s-tree .tpath', { strokeDashoffset: 0, duration: 2, stagger: 0.04 }, t - 2.6);
+  chapters.tree.groups.forEach((g, i) => {
+    const ys = g.items.map(([k]) => sf[k][1]), cy = (Math.min(...ys) + Math.max(...ys)) / 2;
+    toCam(FR.tree(cy, 620), t, 1.2);
+    const id = `#b-tr-${i}`;
+    inn(id, t + 0.2);
+    g.items.forEach(([k], j) => {
+      const at = t + 0.6 + j * 0.45;
+      tl.fromTo(`${id} li:nth-child(${j + 1})`, { autoAlpha: 0, y: 18 }, { autoAlpha: 1, y: 0, duration: 0.4, immediateRender: false }, at);
+      tl.to(`#s-sef-${k} .sef-core`, { opacity: 1, duration: 0.3 }, at);
+      tl.to(`#s-sef-${k} .sef-ring`, { strokeOpacity: 1, duration: 0.3 }, at);
+      tl.fromTo(`#s-sef-${k} .sef-glow`, { opacity: 0, scale: 0.4, svgOrigin: '0 0' }, { opacity: 0.35, scale: 1, duration: 0.5, ease: 'back.out(2)', immediateRender: false }, at);
+    });
+    rest(t + 2.4);
+    out(id, t + 0.8 + g.items.length * 0.45 + 2);
+    t += 1.6 + g.items.length * 0.45 + 2;
+  });
+  toCam(FR.treeAll, t, 1.4);
+  t = interlude('b-tr-out', t + 0.2, 4.2);
+  hide('#s-tree', t - 0.6, 0.6);
+
+  // ================= 5. AURA =================
+  navAt.aura = t;
+  toCam(FR.aura, t, 1.6);
+  t = head('b-au-head', t, 2.8, 'theosophy');
+  tl.fromTo('#s-aura', { autoAlpha: 0, scale: 0.85, svgOrigin: '500 770' }, { autoAlpha: 1, scale: 1, duration: 1.8, ease: 'power2.out', immediateRender: false }, t - 2.8);
+  chapters.aura.colors.forEach(([, col], i) => {
+    tl.to('#s-aura-tint', { attr: { fill: col }, opacity: 0.3, duration: 0.6 }, t);
+    t = card(`b-au-${i}`, t, 1.8) - 0.3;
+  });
+  tl.to('#s-aura-tint', { attr: { fill: '#B98BF5' }, opacity: 0.14, duration: 0.6 }, t);
+
+  // ================= 6. TOROIDAL FIELD =================
+  navAt.torus = t;
+  toCam(FR.torus, t, 1.8);
+  tl.to('#s-aura', { opacity: 0.45, duration: 0.8 }, t);
+  show('#s-torus', t + 0.2, 0.4);
+  tl.set(to, { active: true }, t + 0.2);
+  tl.to('#s-torus .tloop', { strokeDashoffset: 0, duration: 2.6, stagger: 0.06, ease: 'power1.inOut' }, t + 0.3);
+  t = head('b-to-head', t, 3.2, 'contemporary');
+  t = card('b-to-0', t, 2.6);
+  show('#heartfield', t, 0.6);
+  t = card('b-to-1', t, 2.6);
+  hide('#heartfield', t - 0.4, 0.5);
+  tl.to(to, { speed: 2.2, duration: 0.8 }, t);
+  tl.to('#s-torus', { scale: 1.06, svgOrigin: '500 765', duration: 1.6, ease: 'sine.inOut' }, t);
+  t = card('b-to-2', t, 2.6);
+  tl.to(to, { speed: 1, duration: 0.8 }, t);
+  tl.to('#s-torus', { scale: 1, duration: 0.8 }, t);
+  t = interlude('b-to-out', t, 4.2);
+
+  // ================= 7. MER-KA-BA =================
+  navAt.merkaba = t;
+  toCam(FR.merkaba, t, 1.6);
+  tl.to(['#s-aura', '#s-torus'], { opacity: 0.28, duration: 0.8 }, t);
+  show('#s-merkaba', t, 0.4);
+  tl.set(mk, { active: true }, t);
+  tl.fromTo(mk, { scale: 0.05 }, { scale: 1, duration: 2.6, ease: 'power2.inOut', immediateRender: false }, t + 0.4);
+  t = head('b-me-head', t, 3, 'contemporary');
+  tl.to('#s-merkaba .mk-dn', { opacity: 0.25, duration: 0.4 }, t);
+  tl.to('#s-merkaba .mk-dn', { opacity: 1, duration: 0.4 }, t + 1.6);
+  tl.to('#s-merkaba .mk-up', { opacity: 0.25, duration: 0.4 }, t + 1.6);
+  tl.to('#s-merkaba .mk-up', { opacity: 1, duration: 0.4 }, t + 2.8);
+  t = card('b-me-0', t, 2.6);
+  tl.to(mk, { spin: 1, duration: 1.2 }, t);
+  t = card('b-me-1', t, 2.6);
+  tl.to(mk, { disc: 1, duration: 1.6, ease: 'power2.out' }, t);
+  t = card('b-me-2', t, 2.6);
+  tl.to(['#s-aura', '#s-torus'], { opacity: 0.5, duration: 0.8 }, t);
+  t = interlude('b-me-out', t + 0.2, 4.4);
+  hide(['#s-aura', '#s-torus', '#s-merkaba'], t - 0.8, 0.8);
+  tl.set(mk, { active: false }, t); tl.set(to, { active: false }, t);
+
+  // ================= PART TWO: what shapes your energy =================
+  navAt.shapes = t;
+  toCam(FR.faceC, t, 1.8);
+  t = interlude('b-part2', t, 4.4);
+  // what you think
+  show('#think', t, 0.4);
+  t = head('b-th-head', t, 1.6);
+  toCam(FR.faceR, t - 0.6, 1.2);
+  morph('s-', 'tense', t - 0.4);
+  tl.to('#think-tense', { opacity: 1, duration: 0.5 }, t - 0.2);
+  t = card('b-th-a', t, 2.6);
+  toCam(FR.faceL, t, 1.2);
+  morph('s-', 'smile', t); eyes(false, t + 0.3);
+  tl.to('#think-tense', { opacity: 0, duration: 0.5 }, t); tl.to('#think-calm', { opacity: 1, duration: 0.8 }, t + 0.3);
+  t = card('b-th-b', t + 0.2, 2.6);
+  hide('#think', t - 0.4, 0.4);
+  morph('s-', 'calm', t); eyes(true, t);
+  // what you say: profile, talking
+  toCam(FR.profR, t, 1.4);
+  turn('#s-front', '#profR', t + 0.2);
+  t = head('b-sa-head', t + 0.6, 2.2);
+  show('#sayR', t, 0.3);
+  tl.set('#profR', { attr: { class: 'talking fast' } }, t);
+  tl.to('#s-profile .pbrow', { attr: { d: profile.brow.angry }, duration: 0.5 }, t);
+  tl.to('#sayR .say-harsh', { opacity: 1, duration: 0.4 }, t);
+  t = card('b-sa-a', t, 2.6);
+  tl.set('#profR', { attr: { class: '' } }, t);
+  hide('#sayR', t, 0.4);
+  toCam(FR.profL, t, 1.4);
+  turn('#profR', '#profL', t + 0.2);
+  show('#sayL', t + 1, 0.3);
+  tl.set('#profL', { attr: { class: 'talking' } }, t + 1);
+  tl.to('#sayL .say-soft', { opacity: 1, duration: 0.5 }, t + 1);
+  t = card('b-sa-b', t + 0.9, 2.6);
+  tl.set('#profL', { attr: { class: '' } }, t);
+  hide('#sayL', t, 0.4);
+  tl.to('#profL', { scaleX: 0, svgOrigin: '500 0', duration: 0.5 }, t);
+  // what surrounds you: point of view behind the head
+  toCam(FR.pov, t + 0.2, 1.6);
+  show('#povWrap', t + 0.4, 0.8);
+  t = head('b-su-head', t + 0.4, 2.2);
+  t = card('b-su-a', t, 2.6);
+  tl.to('#s-pov-busy', { opacity: 0, duration: 0.8 }, t);
+  tl.to('#s-pov-calm', { opacity: 1, duration: 0.9 }, t + 0.3);
+  tl.to('#s-pov .pov-person', { y: 14, duration: 1, ease: 'power2.out' }, t + 0.3);
+  t = card('b-su-b', t + 0.3, 2.6);
+  hide('#povWrap', t, 0.8);
+
+  // ================= PART THREE: working with your energy =================
+  navAt.practice = t;
+  tl.set('#s-front', { scaleX: 1, opacity: 0 }, t);
+  toCam(FR.seat, t, 0.1);
+  t = interlude('b-part3', t + 0.2, 4.4);
+  show('#seatedWrap', t - 1.6, 1.2);
+  // meditation
+  t = card('b-med', t, 2.2);
+  toCam(FR.seatEyes, t - 2.6, 1.6);
   const sl = $('#spine-light');
-  t = T('b-med', t, 3.2);
-  tl.set(sl, { opacity: 1 }, t - 3.6);
-  tl.fromTo(sl, { attr: { cy: seated.chakras.root } }, { attr: { cy: seated.chakras.crown }, duration: 2.4, ease: 'power1.inOut', immediateRender: false }, t - 3.6);
-  toCam('seatEyes', t - 1.6, 1.6);
+  tl.set(sl, { opacity: 1 }, t);
+  tl.fromTo(sl, { attr: { cy: SC.root } }, { attr: { cy: SC.crown }, duration: 5.4, ease: 'none', immediateRender: false }, t);
+  toCam(FR.seat, t, 1.4);
+  show('#focus-chakra', t + 0.6, 0.5); hide('#focus-chakra', t + 2.4, 0.5);
+  t = card('b-med-0', t, 1.4);
+  show('#mantra', t, 0.5); hide('#mantra', t + 2, 0.5);
+  t = card('b-med-1', t, 1.4);
+  t = card('b-med-2', t, 1.4);
   tl.to(sl, { opacity: 0, duration: 0.4 }, t);
   // breathing
-  toCam('seatChest', t, 1.6);
-  tl.to('#breath-cue', { autoAlpha: 1, duration: 0.5 }, t + 0.6);
-  t = T('b-br', t + 0.4, 3.2);
-  tl.to('#breath-cue', { autoAlpha: 0, duration: 0.5 }, t - 0.5);
-  // sound bowl
-  toCam('seatBowl', t, 1.6);
+  toCam(FR.seatChest, t, 1.4);
+  show(['#breath-cue', '#breath-waves'], t + 0.5, 0.6);
+  t = card('b-br', t + 0.4, 2.4);
+  t = card('b-br-0', t, 1.8);
+  t = card('b-br-1', t, 1.8);
+  hide(['#breath-cue', '#breath-waves'], t - 0.4, 0.5);
+  // sound & vibration
+  toCam(FR.seatBowl, t, 1.4);
   tl.fromTo('#bowl', { opacity: 0, y: 300 }, { opacity: 1, y: 0, duration: 1.4, ease: 'power2.out', immediateRender: false }, t + 0.2);
-  tl.to('#mallet', { attr: { transform: 'translate(30 -20) rotate(-8 640 1260)' }, duration: 1, ease: 'power2.in' }, t + 1.6);
-  tl.to('#mallet', { attr: { transform: 'translate(70 -40) rotate(-14 640 1260)' }, duration: 0.5, ease: 'power2.out' }, t + 2.6);
-  tl.fromTo('#bowl-waves .bw', { opacity: 0.9, scale: 1, svgOrigin: '500 1460' }, { opacity: 0, scale: 4, duration: 2.6, stagger: 0.35, ease: 'power1.out', immediateRender: false }, t + 2.6);
-  t = T('b-so', t + 0.6, 2.8);
-  tl.fromTo('#bowl-waves .bw', { opacity: 0.9, scale: 1 }, { opacity: 0, scale: 4, duration: 2.6, stagger: 0.35, ease: 'power1.out', immediateRender: false }, t);
-  t = T('b-freq', t, 3);
-  t += 0.6;
+  tl.fromTo('#mallet', { x: 120, y: -60, rotation: 20, svgOrigin: '667 1370' }, { x: 0, y: 0, rotation: 0, duration: 1, ease: 'power2.in', immediateRender: false }, t + 1.4);
+  tl.to('#mallet', { x: 40, y: -20, rotation: 6, duration: 0.5, ease: 'power2.out' }, t + 2.4);
+  tl.fromTo('#bowl-waves .bw', { opacity: 0.9, scale: 1, svgOrigin: '500 1420' }, { opacity: 0, scale: 6, duration: 2.6, stagger: 0.35, ease: 'power1.out', immediateRender: false }, t + 2.4);
+  t = card('b-so', t + 0.4, 2.6);
+  tl.fromTo('#bowl-waves .bw', { opacity: 0.9, scale: 1 }, { opacity: 0, scale: 6, duration: 2.6, stagger: 0.35, ease: 'power1.out', immediateRender: false }, t);
+  t = card('b-freq', t, 3);
+  hide(['#bowl', '#seatedWrap'], t, 0.8);
+  // moving meditation: standing, ribbons of qi
+  toCam(FR.full, t, 0.1);
+  eyes(false, t);
+  show('#s-front', t + 0.3, 1);
+  show('#move', t + 0.8, 0.8);
+  t = card('b-mv', t + 0.6, 2.6);
+  t = card('b-mv-0', t, 2);
+  hide(['#move', '#s-front'], t, 0.8);
+  t += 1;
 
-  return { tl, length: Math.round(t * UNIT) };
+  return { tl, length: Math.round(t * UNIT), navAt, buildPaths };
 }

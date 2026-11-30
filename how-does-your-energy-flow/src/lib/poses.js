@@ -1,94 +1,83 @@
-// The one person, in every pose. All coordinates share a single "world" space
-// (x 0–1000, y 0–1600) so overlays stay registered when the camera moves.
-// Replace these paths with traced artwork later — keep the landmark numbers in sync.
-import { smooth, symmetric, mirrorX } from './geom.js';
+// The one person, in every pose. Everything shares a "world" space (x 0–1000)
+// so overlays stay registered to the body when the camera moves.
+//
+// REPLACING THE ARTWORK: the standing outline comes from the meridian chart
+// (src/lib/figure-outline.json, chart coordinates mapped by STANDING_XFORM).
+// The seated figure is /public/art/seated.webp placed by SEATED_IMG.
+// Keep the landmark numbers below in sync with any new drawing.
+import { smooth } from './geom.js';
 
-/* ---------- Standing, arms extended (front + back share the silhouette) ---------- */
-const standingRight = [
-  [528, 248], [533, 288], [588, 300], [628, 318], [700, 350], [790, 406], [845, 452], [884, 480],
-  [880, 494], [852, 502], [818, 482], [758, 448], [688, 414], [614, 394], [602, 470], [572, 600],
-  [588, 700], [592, 820], [566, 1100], [572, 1230], [546, 1418], [578, 1458], [532, 1470],
-  [519, 1420], [523, 1230], [520, 1100], [512, 860], [500, 806],
-];
+const K = 1.81;
+export const STANDING_XFORM = {
+  front: `matrix(${K} 0 0 ${K} ${500 - 222 * K} ${70 - 80 * K})`,
+  back: `matrix(${K} 0 0 ${K} ${500 - 1059.5 * K} ${70 - 80 * K})`,
+};
+
 export const standing = {
-  body: symmetric(standingRight),
-  head: symmetric([[500, 92], [548, 112], [561, 160], [556, 205], [538, 236], [500, 252]]),
-  ears: [smooth([[559, 158], [570, 166], [568, 190], [557, 196]]), smooth(mirrorX([[559, 158], [570, 166], [568, 190], [557, 196]]))],
-  // subtle anatomy lines (front)
-  detailFront: [
-    smooth([[470, 330], [500, 342], [530, 330]]),
-    smooth([[455, 600], [500, 612], [545, 600]]),
-    smooth([[540, 1100], [545, 1110]]), smooth([[460, 1100], [455, 1110]]),
-  ],
-  detailBack: [
-    smooth([[500, 290], [502, 420], [499, 560], [500, 700]]),
-    smooth([[545, 360], [575, 395], [560, 450]]), smooth([[455, 360], [425, 395], [440, 450]]),
-    smooth([[452, 760], [500, 790], [548, 760]]),
-  ],
-  chakras: { crown: 95, thirdEye: 160, throat: 275, heart: 450, solar: 585, sacral: 690, root: 780 },
-  axisX: 500,
+  chakras: { crown: 58, thirdEye: 146, throat: 300, heart: 441, solar: 622, sacral: 731, root: 812 },
+  axisX: 500, top: 64, feet: 1470,
+  eyes: { l: [469, 163], r: [531, 163] },
 };
 
-/* Faces: same number of points in each state so GSAP can morph them. */
+// Faces (front). Brows and mouth morph between states; eyes swap open/closed.
 export const faces = {
-  calm: {
-    browL: 'M456 150 Q472 143 489 148', browR: 'M544 150 Q528 143 511 148',
-    eyeL: 'M462 172 Q474 179 487 172', eyeR: 'M538 172 Q526 179 513 172',
-    mouth: 'M483 214 Q500 222 517 214', nose: 'M500 176 Q505 195 497 200',
-  },
-  tense: {
-    browL: 'M458 156 Q474 148 492 158', browR: 'M542 156 Q526 148 508 158',
-    eyeL: 'M463 171 Q475 174 487 172', eyeR: 'M537 171 Q525 174 513 172',
-    mouth: 'M486 218 Q500 211 514 218', nose: 'M500 176 Q505 195 497 200',
-  },
+  calm: { browL: 'M452 146 Q468 140 485 144', browR: 'M548 146 Q532 140 515 144', mouth: 'M486 226 Q500 233 514 226' },
+  tense: { browL: 'M454 150 Q470 145 488 153', browR: 'M546 150 Q530 145 512 153', mouth: 'M487 230 Q500 223 513 230' },
+  smile: { browL: 'M452 144 Q468 137 485 142', browR: 'M548 144 Q532 137 515 142', mouth: 'M484 224 Q500 236 516 224' },
 };
 
-/* ---------- Profile (upper body, facing right) ---------- */
+/* ---------- Seated meditation (placeholder art: /art/seated.webp) ---------- */
+const S = 1.815, PAD = 40;
+export const SEATED_IMG = { href: '/art/seated.webp', x: 500 - (259 + PAD) * S, y: 300 - PAD * S, w: 598 * S, h: 686 * S };
+export const seated = {
+  chakras: { crown: 312, thirdEye: 413, throat: 600, heart: 763, solar: 899, sacral: 1026, root: 1150 },
+  axisX: 500,
+  face: { eyeL: 'M455 455 Q467 462 480 455', eyeR: 'M545 455 Q533 462 520 455', mouth: 'M488 520 Q500 526 512 520' },
+};
+
+/* ---------- Profile bust, facing right (What You Say) ---------- */
 export const profile = {
   outline: smooth([
-    [440, 520], [446, 400], [452, 330], [455, 262], [436, 210], [440, 140], [478, 98], [530, 98],
-    [560, 128], [568, 162], [574, 176], [592, 200], [576, 210], [580, 222], [576, 230], [579, 238],
-    [566, 256], [540, 266], [536, 300], [566, 360], [580, 440], [576, 520],
-  ]),
-  ear: smooth([[478, 160], [470, 172], [474, 192], [484, 196]]),
-  eye: 'M546 165 Q554 170 562 166',
-  brow: 'M540 150 Q552 145 565 150',
-  mouth: 'M572 226 Q577 228 580 226',
-  arm: smooth([[470, 330], [480, 420], [500, 500]]),
-  mouthPoint: [588, 226],
+    [320, 560], [338, 470], [400, 425], [436, 388], [440, 335], [428, 285], [416, 232], [418, 176], [436, 128], [470, 96], [512, 82],
+    [556, 90], [586, 115], [600, 148], [604, 176], [600, 188], [604, 200], [616, 222], [628, 244], [619, 251], [606, 254], [608, 262],
+  ]) + ' ' + smooth([[606, 282], [602, 292], [604, 304], [594, 316], [568, 323], [548, 326], [546, 356], [556, 386], [606, 414], [656, 446], [684, 560]]).replace('M', 'M'),
+  lipTop: 'M608 262 Q611 266 606 270',
+  lipBot: 'M606 274 Q611 278 606 282',
+  lipBotOpen: 'M604 280 Q614 290 606 296',
+  mouthGap: 'M606 270 Q600 272 606 274',
+  mouthGapOpen: 'M606 270 Q596 280 604 290',
+  ear: smooth([[478, 182], [466, 196], [468, 220], [482, 226]]),
+  eye: 'M570 190 Q580 186 588 192 Q580 196 570 190',
+  pupil: [583, 191],
+  brow: { soft: 'M566 174 Q578 168 592 174', angry: 'M566 170 Q580 174 594 184' },
+  mouth: [612, 272],
 };
 
-/* ---------- Seated meditation ---------- */
-const S = (x, y) => [500 + (x - 350) * 2.2, 500 + (y - 165) * 2.2];
-const seatedRight = [[362, 196], [366, 214], [420, 226], [432, 252], [442, 340], [505, 450], [526, 468], [512, 482],
-  [478, 456], [418, 350], [402, 270], [392, 370], [405, 405], [540, 468], [556, 494], [540, 515], [470, 522], [385, 515], [350, 506]].map(([x, y]) => S(x, y));
-export const seated = {
-  body: symmetric(seatedRight),
-  head: symmetric([[500, 432], [546, 450], [566, 495], [560, 540], [540, 566], [500, 578]]),
-  face: {
-    browL: 'M458 478 Q472 471 489 476', browR: 'M542 478 Q528 471 511 476',
-    eyeL: 'M463 498 Q474 505 486 498', eyeR: 'M537 498 Q526 505 514 498',
-    mouth: 'M486 540 Q500 547 514 540',
-  },
-  detail: [smooth([[465, 690], [500, 702], [535, 690]]), smooth([[420, 1160], [500, 1185], [580, 1160]])],
-  chakras: { crown: 432, thirdEye: 488, throat: 600, heart: 800, solar: 925, sacral: 1025, root: 1110 },
-  axisX: 500,
-  // chest / belly regions used for the breathing animation
-  chest: smooth([[440, 740], [500, 720], [560, 740]]),
-  belly: smooth([[450, 960], [500, 985], [550, 960]]),
+/* ---------- POV: behind the head, looking into a room (What Surrounds You) ---------- */
+export const pov = {
+  head: smooth([[372, 1000], [380, 880], [400, 800], [440, 752], [500, 735], [560, 752], [600, 800], [620, 880], [628, 1000]]),
+  shoulders: smooth([[60, 1000], [130, 950], [270, 920], [372, 905]]) + ' ' + smooth([[628, 905], [730, 920], [870, 950], [940, 1000]]),
+  ear: [smooth([[382, 860], [366, 870], [368, 900], [384, 905]]), smooth([[618, 860], [634, 870], [632, 900], [616, 905]])],
 };
 
 export const CHAKRA_ORDER = ['root', 'sacral', 'solar', 'heart', 'throat', 'thirdEye', 'crown'];
-export const CHAKRA_COLORS = { root: '#E2453C', sacral: '#F2802E', solar: '#F5C542', heart: '#3DBE7A', throat: '#36CFD6', thirdEye: '#5B6CFF', crown: '#A86BE8' };
+export const CHAKRA_COLORS = { root: '#FF4D4D', sacral: '#FF9A2E', solar: '#FFE04D', heart: '#5BD45B', throat: '#3EC8F0', thirdEye: '#5F7BFF', crown: '#C266E8' };
 
-export const sefirot = {
-  standing: { keter: [500, 58], chokhmah: [566, 138], binah: [434, 138], chesed: [604, 360], gevurah: [396, 360], tiferet: [500, 452], netzach: [596, 640], hod: [404, 640], yesod: [500, 760], malkhut: [500, 1438] },
-  seated: { keter: [500, 400], chokhmah: [570, 468], binah: [430, 468], chesed: [612, 660], gevurah: [388, 660], tiferet: [500, 800], netzach: [604, 950], hod: [396, 950], yesod: [500, 1062], malkhut: [500, 1262] },
+// Tree of Life: three straight pillars, aligned with the chakra axis.
+const tree = (c, dx) => {
+  const u = (c.heart - c.crown) / 4;
+  return {
+    keter: [500, c.crown], chokhmah: [500 + dx, c.crown + u], binah: [500 - dx, c.crown + u],
+    chesed: [500 + dx, c.heart - u], gevurah: [500 - dx, c.heart - u], tiferet: [500, c.heart],
+    netzach: [500 + dx, (c.heart + c.sacral) / 2], hod: [500 - dx, (c.heart + c.sacral) / 2],
+    yesod: [500, c.sacral], malkhut: [500, c.root],
+  };
 };
+export const sefirot = { standing: tree(standing.chakras, 98), seated: tree(seated.chakras, 108) };
 export const SEFIROT_PATHS = [['keter', 'chokhmah'], ['keter', 'binah'], ['keter', 'tiferet'], ['chokhmah', 'binah'], ['chokhmah', 'chesed'], ['binah', 'gevurah'], ['chokhmah', 'tiferet'], ['binah', 'tiferet'], ['chesed', 'gevurah'], ['chesed', 'tiferet'], ['gevurah', 'tiferet'], ['chesed', 'netzach'], ['gevurah', 'hod'], ['tiferet', 'netzach'], ['tiferet', 'hod'], ['tiferet', 'yesod'], ['netzach', 'hod'], ['netzach', 'yesod'], ['hod', 'yesod'], ['yesod', 'malkhut'], ['netzach', 'malkhut'], ['hod', 'malkhut']];
 
-// Field geometry per pose
+// Fields per pose. Torus: spindle torus whose inner dimples sit at crown and feet.
 export const fields = {
-  standing: { aura: { cx: 500, cy: 760, rx: 430, ry: 790 }, torus: { cx: 500, cy: 430, R: 170, r: 340 }, merkaba: { cx: 500, cy: 760, size: 1260 }, merkabaSeed: { cx: 500, cy: 470 } },
-  seated: { aura: { cx: 500, cy: 860, rx: 470, ry: 520 }, torus: { cx: 500, cy: 790, R: 150, r: 330 }, merkaba: { cx: 500, cy: 830, size: 1000 }, merkabaSeed: { cx: 500, cy: 800 } },
+  standing: { aura: { cx: 500, cy: 770, rx: 470, ry: 830 }, torus: { cx: 500, cy: 765, R: 390, r: 800 }, merkaba: { cx: 500, cy: 765, size: 1720 }, seed: { cx: 500, cy: 500 } },
+  seated: { aura: { cx: 500, cy: 860, rx: 560, ry: 600 }, torus: { cx: 500, cy: 840, R: 260, r: 560 }, merkaba: { cx: 500, cy: 850, size: 1280 }, seed: { cx: 500, cy: 800 } },
 };

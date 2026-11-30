@@ -1,20 +1,24 @@
-import { Defs, StandingFront, StandingBack, Profile, Seated, MeridiansStanding, Chakras, Kundalini, Tree, Aura, Torus, Merkaba } from '../scene/layers.jsx';
+import { Defs, Standing, Profile, Seated, POV, Meridians, Chakras, Kundalini, Tree, Aura, Torus, Merkaba } from '../scene/layers.jsx';
 import { profile, seated } from '../lib/poses.js';
 
 const pfx = 's-';
 const rand = (i) => { const x = Math.sin(i * 999.13) * 10000; return x - Math.floor(x); };
 
-// Busy / calm patterns inside the head (What you think)
+// What You Think: a few tight jagged loops vs. slow open rings around the head
 function ThinkFX() {
-  const tense = Array.from({ length: 26 }, (_, i) => {
-    const x = 445 + rand(i) * 110, y = 110 + rand(i + 50) * 70, w = 14 + rand(i + 9) * 22;
-    return `M${x} ${y} l${w * 0.25} -6 l${w * 0.25} 12 l${w * 0.25} -12 l${w * 0.25} 6`;
+  const jag = Array.from({ length: 7 }, (_, i) => {
+    const a = (i / 7) * Math.PI * 2, r = 150 + rand(i) * 25, cx = 500 + Math.cos(a) * r, cy = 150 + Math.sin(a) * r * 0.75;
+    let d = `M${(cx - 26).toFixed(0)} ${cy.toFixed(0)}`; for (let k = 1; k <= 6; k++) d += ` l9 ${k % 2 ? -11 : 11}`;
+    return d;
   });
   return (
     <g id="think" opacity="0">
-      <g id="think-tense" className="jitter" stroke="#FF6B5E" strokeWidth="2" fill="none" opacity="0">{tense.map((d, i) => <path key={i} d={d} />)}</g>
-      <g id="think-calm" className="drift" fill="none" stroke="#36CFD6" strokeWidth="1.8" opacity="0">
-        <ellipse cx="500" cy="138" rx="44" ry="16" /><ellipse cx="500" cy="138" rx="26" ry="34" strokeOpacity="0.5" /><circle cx="500" cy="138" r="5" fill="#36CFD6" />
+      <g id="think-tense" className="jitter" stroke="#FF6B5E" strokeWidth="3" fill="none" strokeLinecap="round" strokeLinejoin="round" opacity="0">
+        <ellipse cx="500" cy="150" rx="128" ry="104" strokeDasharray="6 10" strokeOpacity="0.6" />
+        {jag.map((d, i) => <path key={i} d={d} />)}
+      </g>
+      <g id="think-calm" fill="none" stroke="#36CFD6" strokeWidth="2.4" opacity="0">
+        {[0, 1, 2].map((i) => <ellipse key={i} className="ripple" style={{ animationDelay: `${-i * 1.4}s` }} cx="500" cy="150" rx={120} ry={96} />)}
       </g>
     </g>
   );
@@ -22,39 +26,17 @@ function ThinkFX() {
 
 function arcs(x, y, n, step, jag, dir = 1) {
   return Array.from({ length: n }, (_, i) => {
-    const r = 30 + i * step, a0 = -0.7, a1 = 0.7, pts = [];
-    for (let k = 0; k <= 14; k++) { const a = a0 + (a1 - a0) * (k / 14), rr = r + (jag ? (k % 2 ? jag : -jag) : 0); pts.push(`${(x + dir * Math.cos(a) * rr).toFixed(1)} ${(y + Math.sin(a) * rr).toFixed(1)}`); }
+    const r = 36 + i * step, pts = [];
+    for (let k = 0; k <= 16; k++) { const a = -0.6 + 1.2 * (k / 16), rr = r + (jag ? (k % 2 ? jag : -jag) : 0); pts.push(`${(x + dir * Math.cos(a) * rr).toFixed(1)} ${(y + Math.sin(a) * rr).toFixed(1)}`); }
     return 'M' + pts.join(' L');
   });
 }
-
-function SayFX() {
-  const [mx, my] = profile.mouthPoint;
+function SayFX({ id, dir }) {
+  const [mx, my] = profile.mouth, x = dir === 1 ? mx : 1000 - mx;
   return (
-    <g id="say" opacity="0">
-      <g id="say-harsh" className="pulse" stroke="#FF6B5E" strokeWidth="3" fill="none" opacity="0">{arcs(mx, my, 6, 34, 9).map((d, i) => <path key={i} d={d} strokeOpacity={1 - i * 0.13} />)}</g>
-      <g id="say-soft" className="pulse slow" stroke="#36CFD6" strokeWidth="2.5" fill="none" opacity="0">{arcs(mx, my, 5, 44, 0).map((d, i) => <path key={i} d={d} strokeOpacity={1 - i * 0.16} />)}</g>
-    </g>
-  );
-}
-
-function SurroundFX() {
-  // the person stands on the right facing left; waves arrive from many directions
-  const busy = Array.from({ length: 14 }, (_, i) => {
-    const y = 40 + rand(i + 3) * 520, x0 = 40 + rand(i + 7) * 240, amp = 6 + rand(i) * 10, len = 140 + rand(i + 1) * 140;
-    let d = `M${x0} ${y}`; for (let k = 1; k <= 10; k++) d += ` Q${x0 + (len / 10) * (k - 0.5)} ${y + (k % 2 ? -amp : amp)} ${x0 + (len / 10) * k} ${y}`;
-    return d;
-  });
-  return (
-    <g id="surround" opacity="0">
-      <g id="sur-busy" className="jitter slow" stroke="#F5C542" strokeWidth="2.2" fill="none" opacity="0">
-        {busy.map((d, i) => <path key={i} d={d} stroke={['#F5C542', '#FF6B5E', '#8FA0FF', '#F2802E'][i % 4]} strokeOpacity="0.8" />)}
-        {Array.from({ length: 9 }, (_, i) => <circle key={i} cx={60 + rand(i + 30) * 260} cy={50 + rand(i + 40) * 500} r={6} fill="#FF6B5E" />)}
-      </g>
-      <g id="sur-calm" className="pulse slow" stroke="#36CFD6" strokeWidth="2" fill="none" opacity="0">
-        {arcs(420, 230, 4, 50, 0, -1).map((d, i) => <path key={i} d={d} strokeOpacity={0.7 - i * 0.12} />)}
-        <circle cx="180" cy="260" r="46" fill="#36CFD6" fillOpacity="0.08" stroke="#36CFD6" strokeOpacity="0.4" />
-      </g>
+    <g id={id} opacity="0">
+      <g className="say-harsh wavesOut" stroke="#FF6B5E" strokeWidth="3.4" fill="none" strokeLinejoin="round" opacity="0">{arcs(x, my, 6, 40, 10, dir).map((d, i) => <path key={i} d={d} style={{ animationDelay: `${-i * 0.12}s` }} />)}</g>
+      <g className="say-soft wavesOut slow" stroke="#36CFD6" strokeWidth="2.8" fill="none" opacity="0">{arcs(x, my, 5, 52, 0, dir).map((d, i) => <path key={i} d={d} style={{ animationDelay: `${-i * 0.5}s` }} />)}</g>
     </g>
   );
 }
@@ -63,43 +45,67 @@ function PracticeFX() {
   const c = seated.chakras;
   return (
     <g id="practice">
-      <circle id="spine-light" cx="500" cy={c.root} r="14" fill="#fff" opacity="0" filter={`url(#${pfx}glow)`} />
-      <g id="bowl" opacity="0" transform="translate(0 300)"><g transform="translate(0 130)">
-        <g id="bowl-waves" fill="none" stroke="#36CFD6" strokeWidth="2.5">
-          {[0, 1, 2, 3].map((i) => <ellipse key={i} className="bw" cx="500" cy="1330" rx={120 + i * 10} ry={34 + i * 3} opacity="0" />)}
+      <circle id="spine-light" cx="500" cy={c.root} r="16" fill="#fff" opacity="0" filter={`url(#${pfx}glow)`} />
+      <g id="focus-chakra" opacity="0" transform={`translate(500 ${c.heart})`}>
+        <circle r="60" fill="#5BD45B" opacity="0.2" /><image href="/art/chakra-heart.webp" x="-28" y="-28" width="56" height="56" />
+      </g>
+      <g id="mantra" opacity="0" fill="none" stroke="#B98BF5" strokeWidth="2.4">
+        {[0, 1, 2].map((i) => <circle key={i} className="ripple" style={{ animationDelay: `${-i * 1.2}s` }} cx="500" cy="530" r="70" />)}
+      </g>
+      <g id="breath-waves" opacity="0" fill="none" stroke="#36CFD6" strokeWidth="2.2">
+        {[0, 1, 2].map((i) => <ellipse key={i} className="ripple slow" style={{ animationDelay: `${-i * 2.6}s` }} cx="500" cy="860" rx="300" ry="340" />)}
+      </g>
+      <g id="bowl" opacity="0">
+        <g id="bowl-waves" fill="none" stroke="#36CFD6" strokeWidth="3">
+          {[0, 1, 2, 3].map((i) => <ellipse key={i} className="bw" cx="500" cy="1420" rx="130" ry="38" opacity="0" />)}
         </g>
-        <path d="M400 1300 L600 1300 Q590 1385 500 1392 Q410 1385 400 1300 Z" fill="#36CFD6" fillOpacity="0.18" stroke="#F4F1EA" strokeWidth="3" filter={`url(#${pfx}glow)`} />
-        <ellipse cx="500" cy="1300" rx="100" ry="16" fill="none" stroke="#F4F1EA" strokeWidth="2.5" />
-        <g id="mallet" transform="translate(220 -80) rotate(-30 640 1260)">
-          <rect x="610" y="1150" width="14" height="150" rx="7" fill="#C3CBEA" />
-          <rect x="604" y="1288" width="26" height="34" rx="12" fill="#F4F1EA" />
-        </g>
-      </g></g>
+        <path d="M392 1380 L608 1380 Q598 1472 500 1480 Q402 1472 392 1380 Z" fill="#36CFD6" fillOpacity="0.16" stroke="#F4F1EA" strokeWidth="3" />
+        <ellipse cx="500" cy="1380" rx="108" ry="17" fill="none" stroke="#F4F1EA" strokeWidth="2.6" />
+        <g id="mallet"><rect x="660" y="1200" width="14" height="170" rx="7" fill="#C3CBEA" transform="rotate(28 667 1370)" /><rect x="652" y="1355" width="30" height="40" rx="14" fill="#F4F1EA" transform="rotate(28 667 1370)" /></g>
+      </g>
+    </g>
+  );
+}
+
+// Moving meditation: ribbons of qi sweeping around the standing figure's arms
+function MoveFX() {
+  return (
+    <g id="move" opacity="0" fill="none" strokeLinecap="round">
+      {[['#B8F05A', 'M240 900 C260 600 420 380 500 330 C580 380 740 600 760 900'], ['#7FD4FF', 'M300 1000 C200 760 300 460 500 420 C700 460 800 760 700 1000'], ['#C77DFF', 'M360 1200 C220 980 260 700 500 640 C740 700 780 980 640 1200']].map(([c, d], i) => (
+        <path key={i} className="ribbon" d={d} stroke={c} strokeWidth="5" pathLength="1" style={{ animationDelay: `${-i * 1.3}s` }} />
+      ))}
     </g>
   );
 }
 
 export default function Stage() {
   return (
-    <svg id="scene" className="scene" role="img" aria-label="An illustrated person whose energy layers change as you scroll">
-      <Defs pfx={pfx} /><Defs pfx="sl-" /><Defs pfx="ss-" />
+    <svg id="scene" className="scene" aria-hidden="true">
+      <Defs pfx={pfx} /><Defs pfx="sl-" />
       <g id="cam">
         <Aura pose="standing" pfx={pfx} />
         <Torus pose="standing" pfx={pfx} />
         <g id="poses">
-          <StandingBack pfx={pfx} />
-          <StandingFront pfx={pfx} />
-          <Profile pfx={pfx} />
+          <Standing view="back" pfx={pfx} />
+          <Standing view="front" pfx={pfx} />
+          <g id="profR"><Profile pfx={pfx} /></g>
           <g id="profL" transform="matrix(-1 0 0 1 1000 0)"><Profile pfx="sl-" /></g>
           <g id="seatedWrap" opacity="0"><g id="breathe"><Seated pfx={pfx} /></g></g>
+          <g id="povWrap" transform="translate(3000 0)" opacity="0"><POV pfx={pfx} /></g>
         </g>
-        <MeridiansStanding pfx={pfx} />
+        <MoveFX />
+        <g id="heartfield" fill="none" stroke="#FF7AD9" strokeWidth="2.4">
+          {[0, 1, 2, 3].map((i) => <circle key={i} className="ripple" style={{ animationDelay: `${-i * 0.9}s` }} cx="500" cy="441" r="150" />)}
+          <circle cx="500" cy="441" r="16" fill="#FF7AD9" stroke="none" className="beat-dot" />
+        </g>
+        <Meridians pfx={pfx} />
         <Tree pose="standing" pfx={pfx} />
         <Chakras pose="standing" pfx={pfx} />
         <Kundalini pose="standing" pfx={pfx} />
         <Merkaba pose="standing" pfx={pfx} />
-        <g id="seatedLayers" opacity="0"><Chakras pose="seated" pfx="ss-" lit /></g>
-        <ThinkFX /><SayFX /><SurroundFX /><PracticeFX />
+        <ThinkFX />
+        <SayFX id="sayR" dir={1} /><SayFX id="sayL" dir={-1} />
+        <PracticeFX />
       </g>
     </svg>
   );
