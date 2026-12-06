@@ -8,7 +8,7 @@ export const MERIDIAN_ORDER = ['lung', 'largeIntestine', 'spleen', 'stomach', 'h
 // Twelve distinct colors, all readable on navy and none matching the body outline.
 export const MERIDIAN_COLORS = {
   lung: '#7FD4FF', largeIntestine: '#4F8BFF', spleen: '#FFE066', stomach: '#FFAA3D', heart: '#FF4D6D', smallIntestine: '#FF8A5B',
-  kidney: '#9A86FF', bladder: '#3DE0C8', pericardium: '#FF7AD9', tripleEnergizer: '#C77DFF', liver: '#B8F05A', gallbladder: '#5BD45B',
+  kidney: '#9A86FF', bladder: '#3DE0C8', pericardium: '#FF7AD9', tripleEnergizer: '#C77DFF', liver: '#D4F25E', gallbladder: '#1FA05A',
 };
 
 export const meridians = Object.fromEntries(MERIDIAN_ORDER.map((id) => [id, routes[id]]));

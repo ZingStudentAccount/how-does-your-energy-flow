@@ -1,0 +1,83 @@
+import { useEffect, useMemo, useRef } from 'react';
+import { POSES, shapesFor, LANDMARKS } from '../lib/figure.js';
+
+export const CREAM = '#F4F1EA';
+export const BODY = '#0E1546';
+
+const Shape = ({ s }) => {
+  if (s[0] === 'c') return <circle cx={s[1]} cy={s[2]} r={s[3]} />;
+  if (s[0] === 'e') return <ellipse cx={s[1]} cy={s[2]} rx={s[3]} ry={s[4]} />;
+  return <path d={s[1]} />;
+};
+
+// Write a pose straight into existing DOM nodes (for tweening without React).
+export function applyPose(group, pose) {
+  const sh = shapesFor(pose), kids = group.children;
+  for (let i = 0; i < sh.length && i < kids.length; i++) {
+    const s = sh[i], el = kids[i];
+    if (s[0] === 'c') { el.setAttribute('cx', s[1]); el.setAttribute('cy', s[2]); el.setAttribute('r', s[3]); }
+    else if (s[0] === 'e') { el.setAttribute('cx', s[1]); el.setAttribute('cy', s[2]); el.setAttribute('rx', s[3]); el.setAttribute('ry', s[4]); }
+    else el.setAttribute('d', s[1]);
+  }
+}
+
+// The glowing outline person. `face`: draws simple features (front view only).
+export default function Figure({ id, pose = 'stand', face = 'calm', fill = BODY, glow = true }) {
+  const p = typeof pose === 'string' ? POSES[pose] : pose;
+  const shapes = useMemo(() => shapesFor(p), [p]);
+  const sid = `${id}-shape`;
+  const lm = LANDMARKS[pose === 'seated' ? 'seated' : 'stand'];
+  return (
+    <g id={id} className="figure">
+      <defs><g id={sid}>{shapes.map((s, i) => <Shape key={i} s={s} />)}</g></defs>
+      {glow && <use href={`#${sid}`} fill="none" stroke="#9FB0FF" strokeOpacity="0.16" strokeWidth="12" />}
+      <use href={`#${sid}`} fill="none" stroke={CREAM} strokeWidth="3.6" />
+      <use href={`#${sid}`} fill={fill} stroke="none" />
+      {face && <Face id={id} lm={lm} mood={face} />}
+    </g>
+  );
+}
+
+export const MOODS = {
+  calm: { brow: 0, mouth: 4, eyes: 'closed' },
+  open: { brow: 0, mouth: 5, eyes: 'open' },
+  tense: { brow: 6, mouth: -5, eyes: 'open' },
+  smile: { brow: -2, mouth: 9, eyes: 'open' },
+};
+
+export function Face({ id, lm, mood = 'calm' }) {
+  const m = MOODS[mood] || MOODS.calm, [[lx, ly], [rx, ry]] = [lm.eyes.l, lm.eyes.r], my = ly + 50;
+  return (
+    <g className="face" id={`${id}-face`} fill="none" stroke={CREAM} strokeWidth="2.6" strokeLinecap="round">
+      <path className="brow" d={`M${lx - 18} ${ly - 24 + m.brow} Q${lx} ${ly - 32} ${lx + 16} ${ly - 26 - m.brow}`} />
+      <path className="brow" d={`M${rx + 18} ${ry - 24 + m.brow} Q${rx} ${ry - 32} ${rx - 16} ${ry - 26 - m.brow}`} />
+      {[[lx, ly, 'l'], [rx, ry, 'r']].map(([x, y, k]) => (
+        <g key={k} className="eye" data-cx={x} data-cy={y}>
+          <g className="eye-open" opacity={m.eyes === 'open' ? 1 : 0}>
+            <path d={`M${x - 13} ${y} Q${x} ${y - 10} ${x + 13} ${y} Q${x} ${y + 9} ${x - 13} ${y} Z`} fill="#0B1033" strokeWidth="2.2" />
+            <circle className="pupil" cx={x} cy={y} r="4.6" fill={CREAM} stroke="none" />
+          </g>
+          <path className="eye-closed" d={`M${x - 12} ${y} Q${x} ${y + 8} ${x + 12} ${y}`} opacity={m.eyes === 'open' ? 0 : 1} />
+        </g>
+      ))}
+      <path className="mouth" d={`M${500 - 14} ${my} Q500 ${my + m.mouth} ${500 + 14} ${my}`} />
+    </g>
+  );
+}
+
+// A figure whose pose is driven from outside: ref.current.set(poseObject)
+export function RigFigure({ id, pose = 'stand', rigRef, face = false }) {
+  const g = useRef();
+  useEffect(() => { if (rigRef) rigRef.current = { set: (p) => applyPose(g.current, p) }; }, [rigRef]);
+  const shapes = shapesFor(POSES[pose]);
+  const sid = `${id}-shape`;
+  return (
+    <g id={id} className="figure">
+      <defs><g id={sid} ref={g}>{shapes.map((s, i) => <Shape key={i} s={s} />)}</g></defs>
+      <use href={`#${sid}`} fill="none" stroke="#9FB0FF" strokeOpacity="0.16" strokeWidth="12" />
+      <use href={`#${sid}`} fill="none" stroke={CREAM} strokeWidth="3.6" />
+      <use href={`#${sid}`} fill={BODY} stroke="none" />
+      {face && <Face id={id} lm={LANDMARKS.stand} mood="calm" />}
+    </g>
+  );
+}

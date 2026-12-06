@@ -1,152 +1,44 @@
+// Every visual layer of the scene, drawn in "world" space (x 0–1000, figure ~74–1470).
+// Layers take a `pfx` so the Part Four model can draw a second, seated copy.
 import { useEffect, useRef } from 'react';
-import outline from '../lib/figure-outline.json';
-import { standing, seated, faces, profile, pov, STANDING_XFORM, SEATED_IMG, CHAKRA_ORDER, CHAKRA_COLORS, sefirot, SEFIROT_PATHS, fields } from '../lib/poses.js';
+import { LANDMARKS } from '../lib/figure.js';
 import { meridians, MERIDIAN_ORDER, MERIDIAN_COLORS } from '../lib/meridians.js';
 import { smooth } from '../lib/geom.js';
+import { COLORS } from '../content.js';
 
-const CREAM = '#F4F1EA';
-const P = { standing, seated };
-const reduceMotion = () => typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+export const CREAM = '#F4F1EA';
+export const CHAKRA_ORDER = ['root', 'sacral', 'solar', 'heart', 'throat', 'thirdEye', 'crown'];
+export const reduceMotion = () => typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+const lm = (pose) => LANDMARKS[pose === 'seated' ? 'seated' : 'stand'];
 
-// A tiny animation loop that only runs while something asks for it.
+// One shared animation loop; callbacks run only while registered.
 export const loop = (() => {
   const subs = new Set(); let raf = 0;
   const tick = (t) => { subs.forEach((f) => f(t)); raf = subs.size ? requestAnimationFrame(tick) : 0; };
   return { add(f) { subs.add(f); if (!raf) raf = requestAnimationFrame(tick); return () => subs.delete(f); } };
 })();
 
-export function Defs({ pfx }) {
-  return (
-    <defs>
-      <filter id={`${pfx}glow`} x="-30%" y="-30%" width="160%" height="160%">
-        <feGaussianBlur stdDeviation="4" result="b" /><feMerge><feMergeNode in="b" /><feMergeNode in="SourceGraphic" /></feMerge>
-      </filter>
-      <radialGradient id={`${pfx}auraG`}>
-        <stop offset="0.55" stopColor="#B98BF5" stopOpacity="0" /><stop offset="0.75" stopColor="#5F7BFF" stopOpacity="0.28" />
-        <stop offset="0.88" stopColor="#36CFD6" stopOpacity="0.22" /><stop offset="1" stopColor="#36CFD6" stopOpacity="0" />
-      </radialGradient>
-      <radialGradient id={`${pfx}tintG`}><stop offset="0" stopColor="#fff" stopOpacity="1" /><stop offset="1" stopColor="#fff" stopOpacity="0" /></radialGradient>
-      <linearGradient id={`${pfx}glassUp`} x1="0" y1="0" x2="1" y2="1"><stop offset="0" stopColor="#DCE4FF" stopOpacity="0.16" /><stop offset="1" stopColor="#8FA0FF" stopOpacity="0.04" /></linearGradient>
-      <linearGradient id={`${pfx}glassDn`} x1="1" y1="1" x2="0" y2="0"><stop offset="0" stopColor="#F0DCFF" stopOpacity="0.16" /><stop offset="1" stopColor="#B98BF5" stopOpacity="0.04" /></linearGradient>
-    </defs>
-  );
-}
+// Soft, feathered glow: a radial gradient that fades fully to zero at its edge.
+export const Feather = ({ id, color, inner = 0.55 }) => (
+  <radialGradient id={id}>
+    <stop offset="0" stopColor={color} stopOpacity={inner} />
+    <stop offset="0.35" stopColor={color} stopOpacity={inner * 0.55} />
+    <stop offset="0.7" stopColor={color} stopOpacity={inner * 0.16} />
+    <stop offset="1" stopColor={color} stopOpacity="0" />
+  </radialGradient>
+);
 
-/* ---------------- The standing person (from the meridian chart) ---------------- */
-export function Standing({ view, pfx, face = true }) {
-  const id = `${pfx}fig-${view}`;
-  return (
-    <g id={`${pfx}${view}`}>
-      <defs><g id={id} transform={STANDING_XFORM[view]}>{outline[view].map((d, i) => <path key={i} d={d} />)}</g></defs>
-      <use href={`#${id}`} fill="none" stroke="#B9C3FF" strokeOpacity="0.16" strokeWidth="5" />
-      <use href={`#${id}`} fill="none" stroke="#DCE4FF" strokeOpacity="0.35" strokeWidth="1.6" />
-      <use href={`#${id}`} fill={CREAM} />
-      {view === 'front' && face && <Face pfx={pfx} />}
-    </g>
-  );
-}
-
-export function Face({ pfx }) {
-  const f = faces.calm, { l, r } = standing.eyes;
-  const eye = (side, [x, y]) => (
-    <g className="eye" id={`${pfx}eye-${side}`} data-cx={x} data-cy={y}>
-      <g className="eye-open" opacity="0">
-        <path d={`M${x - 14} ${y} Q${x} ${y - 10} ${x + 14} ${y} Q${x} ${y + 9} ${x - 14} ${y} Z`} fill="#0B1033" stroke={CREAM} strokeWidth="2.2" />
-        <g className="pupil"><circle cx={x} cy={y} r="5" fill={CREAM} /><circle cx={x + 1.5} cy={y - 1.5} r="1.3" fill="#0B1033" /></g>
-        <path className="lid" d={`M${x - 15} ${y} Q${x} ${y - 11} ${x + 15} ${y}`} fill="#141B4A" stroke={CREAM} strokeWidth="2.2" transform={`translate(0 0)`} opacity="0" />
-      </g>
-      <path className="eye-closed" d={`M${x - 13} ${y} Q${x} ${y + 8} ${x + 13} ${y}`} fill="none" stroke={CREAM} strokeWidth="2.4" strokeLinecap="round" />
-    </g>
-  );
-  return (
-    <g id={`${pfx}face`} fill="none" stroke={CREAM} strokeWidth="2.4" strokeLinecap="round">
-      <path id={`${pfx}browL`} d={f.browL} /><path id={`${pfx}browR`} d={f.browR} />
-      {eye('l', l)}{eye('r', r)}
-      <path d="M500 172 Q505 192 497 197" strokeWidth="1.8" opacity="0.7" />
-      <path id={`${pfx}mouth`} d={f.mouth} />
-    </g>
-  );
-}
-
-/* ---------------- Seated (placeholder raster + face overlay) ---------------- */
-export function Seated({ pfx }) {
-  const s = seated.face;
-  return (
-    <g id={`${pfx}seated`}>
-      <image href={SEATED_IMG.href} x={SEATED_IMG.x} y={SEATED_IMG.y} width={SEATED_IMG.w} height={SEATED_IMG.h} />
-      <g fill="none" stroke={CREAM} strokeWidth="2.6" strokeLinecap="round"><path d={s.eyeL} /><path d={s.eyeR} /><path d={s.mouth} /></g>
-    </g>
-  );
-}
-
-/* ---------------- Profile bust (What You Say) ---------------- */
-export function Profile({ pfx }) {
-  return (
-    <g id={`${pfx}profile`} fill="none" stroke={CREAM} strokeLinecap="round" strokeLinejoin="round">
-      <path d={profile.outline} stroke="#B9C3FF" strokeOpacity="0.18" strokeWidth="9" />
-      <path d={profile.outline} strokeWidth="3" />
-      <path d={profile.ear} strokeWidth="2.4" opacity="0.8" />
-      <path d={profile.eye} strokeWidth="2.2" fill="#0B1033" />
-      <circle cx={profile.pupil[0]} cy={profile.pupil[1]} r="2.6" fill={CREAM} stroke="none" />
-      <path className="pbrow" d={profile.brow.soft} strokeWidth="2.6" />
-      <path d={profile.lipTop} strokeWidth="2.6" />
-      <path className="plip" d={profile.lipBot} strokeWidth="2.6" />
-      <path className="pgap" d={profile.mouthGap} strokeWidth="2" opacity="0.8" />
-    </g>
-  );
-}
-
-/* ---------------- POV: back of the head looking into a room ---------------- */
-const rnd = (i) => { const x = Math.sin(i * 912.7) * 4373.1; return x - Math.floor(x); };
-export function POV({ pfx }) {
-  const wall = { x0: 250, y0: 200, x1: 750, y1: 560 };
-  const person = (x, y, s, mood) => (
-    <g transform={`translate(${x} ${y}) scale(${s})`}>
-      <circle cx="0" cy="-70" r="26" /><path d="M-38 40 Q-40 -28 0 -38 Q40 -28 38 40" />
-      {mood === 'angry'
-        ? <><path d="M-14 -78 L-4 -72 M14 -78 L4 -72" /><path d="M-9 -56 Q0 -62 9 -56" /></>
-        : <><path d="M-12 -74 Q-8 -77 -4 -74 M12 -74 Q8 -77 4 -74" /><path d="M-9 -60 Q0 -52 9 -60" /></>}
-    </g>
-  );
-  return (
-    <g id={`${pfx}pov`} fill="none" stroke={CREAM} strokeLinecap="round" strokeLinejoin="round">
-      <g className="room" strokeWidth="2" strokeOpacity="0.55">
-        <rect x={wall.x0} y={wall.y0} width={wall.x1 - wall.x0} height={wall.y1 - wall.y0} />
-        <path d={`M${wall.x0} ${wall.y0} L0 0 M${wall.x1} ${wall.y0} L1000 0 M${wall.x0} ${wall.y1} L0 1000 M${wall.x1} ${wall.y1} L1000 1000`} />
-      </g>
-      <g id={`${pfx}pov-busy`} strokeWidth="2.4">
-        <rect x="300" y="250" width="120" height="80" stroke="#FFAA3D" transform="rotate(-4 360 290)" />
-        {Array.from({ length: 7 }, (_, i) => <path key={i} d={`M${310 + i * 15} ${262 + rnd(i) * 50} l10 ${(rnd(i + 3) - 0.5) * 30}`} stroke="#FFAA3D" />)}
-        {Array.from({ length: 9 }, (_, i) => <rect key={i} x={200 + rnd(i) * 600} y={600 + rnd(i + 9) * 160} width={40 + rnd(i + 2) * 50} height="26" transform={`rotate(${(rnd(i + 5) - 0.5) * 50} ${220 + rnd(i) * 600} ${612 + rnd(i + 9) * 160})`} strokeOpacity="0.7" />)}
-        <g stroke="#FF6B5E">{person(560, 470, 1.1, 'angry')}{person(680, 500, 1, 'angry')}{person(450, 490, 0.9, 'angry')}</g>
-        <g className="jag" stroke="#FF6B5E" strokeWidth="2.2">{[[560, 360], [680, 395], [450, 395]].map(([x, y], i) => <path key={i} d={`M${x - 30} ${y} l10 -12 l10 12 l10 -12 l10 12 l10 -12`} />)}</g>
-      </g>
-      <g id={`${pfx}pov-calm`} strokeWidth="2.4" opacity="0">
-        <rect x="560" y="250" width="140" height="120" stroke="#36CFD6" /><path d="M630 250 V370 M560 310 H700" stroke="#36CFD6" strokeOpacity="0.7" />
-        <ellipse cx="630" cy="310" rx="110" ry="90" stroke="none" fill="#36CFD6" fillOpacity="0.08" />
-        <g stroke="#5BD45B"><path d="M330 560 V470" /><path d="M330 520 Q300 500 296 470 Q322 486 330 520 M330 500 Q356 474 364 450 Q340 470 330 500" /><path d="M306 560 H354 L346 600 H314 Z" stroke={CREAM} /></g>
-        <g stroke="#B98BF5">{person(470, 500, 1, 'kind')}{person(560, 505, 1, 'kind')}</g>
-        <g className="soft" stroke="#36CFD6" strokeOpacity="0.7">{[0, 1, 2].map((i) => <path key={i} d={`M${440 - i * 30} ${380 - i * 18} Q515 ${340 - i * 30} ${590 + i * 30} ${380 - i * 18}`} />)}</g>
-      </g>
-      <g className="pov-person" fill="#0B1033">
-        <path d={pov.shoulders} strokeWidth="3.2" fill="none" />
-        <path d={pov.head} strokeWidth="3.2" />
-        {pov.ear.map((d, i) => <path key={i} d={d} strokeWidth="2.6" fill="none" />)}
-      </g>
-    </g>
-  );
-}
-
-/* ---------------- Meridians (standing) ---------------- */
-export function Meridians({ pfx }) {
+/* ---------------- Meridians ---------------- */
+export function Meridians({ pfx = '', onPick }) {
   const grp = (view) => (
     <g id={`${pfx}mer-${view}`}>
       {MERIDIAN_ORDER.map((id) => (
-        <g key={id} className={`mer mer-${id}`} data-id={id} style={{ '--mc': MERIDIAN_COLORS[id] }}>
+        <g key={id} className={`mer mer-${id}`} data-id={id} style={{ '--mc': MERIDIAN_COLORS[id] }} onClick={onPick ? () => onPick(id) : undefined}>
           {meridians[id][view].map((d, i) => (
             <g key={i}>
+              <path className="hit" d={d} />
               <path className="route" d={d} pathLength="1" />
-              <path className="flow" d={d} pathLength="1" />
+              <path className="flow" d={d} pathLength="1" style={{ animationDelay: `${-((i * 0.7 + id.length) % 3.6)}s` }} />
             </g>
           ))}
         </g>
@@ -156,176 +48,214 @@ export function Meridians({ pfx }) {
   return <g id={`${pfx}meridians`} className="meridians">{grp('front')}{grp('back')}</g>;
 }
 
-// Simplified meridian network for the seated pose (Part Four).
+// Simplified network for the seated pose (Part Four).
 export function MeridiansSeated({ pfx }) {
-  const L = [[[452, 600], [380, 760], [300, 960], [240, 1100]], [[548, 600], [620, 760], [700, 960], [760, 1100]], [[470, 640], [462, 820], [470, 1000], [440, 1150], [330, 1210]], [[530, 640], [538, 820], [530, 1000], [560, 1150], [670, 1210]], [[490, 470], [488, 600], [480, 760], [476, 980]], [[510, 470], [512, 600], [520, 760], [524, 980]]];
+  const D = 152;
+  const L = [[[452, 470 + D], [380, 600 + D], [320, 760 + D], [290, 900 + D]], [[548, 470 + D], [620, 600 + D], [680, 760 + D], [710, 900 + D]], [[470, 520 + D], [462, 680 + D], [430, 820 + D], [330, 880 + D], [250, 950 + D]], [[530, 520 + D], [538, 680 + D], [570, 820 + D], [670, 880 + D], [750, 950 + D]], [[488, 300 + D], [486, 450 + D], [482, 640 + D], [478, 830 + D]], [[512, 300 + D], [514, 450 + D], [518, 640 + D], [522, 830 + D]]];
   const cols = Object.values(MERIDIAN_COLORS);
   return <g id={`${pfx}meridians`} className="meridians">{L.map((p, i) => <path key={i} className="route seated" d={smooth(p)} style={{ '--mc': cols[i * 2] }} pathLength="1" />)}</g>;
 }
 
-/* ---------------- Chakras (real symbols) ---------------- */
-export function Chakras({ pose, pfx, lit = false, size }) {
-  const p = P[pose], s = size ?? (pose === 'seated' ? 56 : 50);
+/* ---------------- Chakras (real symbols, feathered halos) ---------------- */
+export function Chakras({ pose = 'stand', pfx = '', size, onPick }) {
+  const c = lm(pose).chakras, s = size ?? 54;
   return (
-    <g id={`${pfx}chakras`}>
+    <g id={`${pfx}chakras`} className="chakras">
+      <defs>{CHAKRA_ORDER.map((k) => <Feather key={k} id={`${pfx}cg-${k}`} color={COLORS[k]} inner={0.75} />)}</defs>
       {CHAKRA_ORDER.map((k) => (
-        <g key={k} id={`${pfx}chakra-${k}`} className="chakra" transform={`translate(${p.axisX} ${p.chakras[k]})`}>
-          <circle className="ring" r={s * 0.42} fill="none" stroke={CREAM} strokeOpacity="0.4" strokeWidth="1.5" strokeDasharray="3 4" />
-          <g className="lit" opacity={lit ? 1 : 0}>
-            <circle r={s * 0.95} fill={CHAKRA_COLORS[k]} opacity="0.22" className="halo" />
-            <image href={`/art/chakra-${k}.webp`} x={-s / 2} y={-s / 2} width={s} height={s} />
-          </g>
+        <g key={k} id={`${pfx}chakra-${k}`} className="chakra" data-k={k} transform={`translate(500 ${c[k]})`} onClick={onPick ? () => onPick(k) : undefined}>
+          <circle className="halo" r={s * 1.6} fill={`url(#${pfx}cg-${k})`} />
+          <circle className="ring" r={s * 0.5} fill="none" stroke={CREAM} strokeOpacity="0.35" strokeWidth="1.4" strokeDasharray="3 5" />
+          <image className="sym" href={`/art/chakra-${k}.webp`} x={-s / 2} y={-s / 2} width={s} height={s} />
         </g>
       ))}
     </g>
   );
 }
 
-/* ---------------- Kundalini: one serpent + three channels ---------------- */
+/* ---------------- Kundalini: one serpent spiralling up, three channels ---------------- */
 export const snakeCtl = {};
-export function kundaliniPath(pose) {
-  const p = P[pose], c = p.chakras, x = p.axisX, base = c.root + (pose === 'seated' ? 30 : 40);
-  const pts = [];
-  // coil: spiral from inside out (2.6 turns), then up the spine to the crown
-  const turns = 2.6, N = 90;
-  for (let i = 0; i <= N; i++) { const a = (i / N) * turns * Math.PI * 2, rr = 12 + (i / N) * 44; pts.push([x + Math.cos(a) * rr, base + Math.sin(a) * rr * 0.42]); }
+function spinePath(pose) {
+  const c = lm(pose).chakras, base = c.root + 46, pts = [];
+  const N = 70, turns = 2.4;
+  for (let i = 0; i <= N; i++) { const a = (i / N) * turns * Math.PI * 2, rr = 10 + (i / N) * 50; pts.push([500 + Math.cos(a) * rr, base + Math.sin(a) * rr * 0.45]); }
+  const coilEnd = pts.length;
+  // helix up the spine, crossing the centre at every chakra
+  const ys = CHAKRA_ORDER.map((k) => c[k]);
   const last = pts[pts.length - 1];
-  const up = [[x + 10, base - 30], [x, c.sacral], [x, c.solar], [x, c.heart], [x, c.throat], [x, c.thirdEye], [x, c.crown - 6]];
-  const upS = []; const seq = [last, ...up];
-  for (let i = 0; i < seq.length - 1; i++) for (let t = 0; t < 1; t += 0.1) upS.push([seq[i][0] + (seq[i + 1][0] - seq[i][0]) * t, seq[i][1] + (seq[i + 1][1] - seq[i][1]) * t]);
-  upS.push(seq[seq.length - 1]);
-  const all = [...pts, ...upS.slice(1)];
-  const cum = [0]; for (let i = 1; i < all.length; i++) cum.push(cum[i - 1] + Math.hypot(all[i][0] - all[i - 1][0], all[i][1] - all[i - 1][1]));
-  let coilLen = cum[pts.length - 1];
-  return { all, cum, coilLen, total: cum[cum.length - 1] };
+  const H = 160;
+  for (let i = 1; i <= H; i++) {
+    const u = i / H, y = last[1] + (c.crown - 10 - last[1]) * u;
+    // phase so that crossings line up with chakra heights
+    let seg = 0; while (seg < ys.length - 2 && y < ys[seg + 1]) seg++;
+    const y0 = seg === 0 ? last[1] : ys[seg], y1 = ys[seg + 1] ?? c.crown;
+    const t = Math.min(1, Math.max(0, (y0 - y) / (y0 - y1 || 1)));
+    const amp = 30 * (1 - u * 0.45) * Math.min(1, u * 6);
+    const x = 500 + Math.sin(t * Math.PI) * amp * (seg % 2 ? -1 : 1) + (1 - Math.min(1, u * 6)) * (last[0] - 500);
+    pts.push([x, y]);
+  }
+  const cum = [0]; for (let i = 1; i < pts.length; i++) cum.push(cum[i - 1] + Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]));
+  return { pts, cum, coilLen: cum[coilEnd - 1], total: cum[cum.length - 1] };
 }
 
-export function Kundalini({ pose, pfx, on = false, idle = true }) {
+export function Kundalini({ pose = 'stand', pfx = '', on = false }) {
   const ref = useRef();
   useEffect(() => {
-    const kp = kundaliniPath(pose), c = P[pose].chakras, x = P[pose].axisX;
-    const LEN = pose === 'seated' ? 420 : 470;
-    const ctl = (snakeCtl[pfx] ||= { p: on ? 1 : 0, awake: on ? 1 : 0, active: on, channels: on ? 1 : 0 });
-    const el = ref.current, body = el.querySelector('.sbody'), scales = el.querySelector('.sscale'), head = el.querySelector('.shead'), lids = el.querySelectorAll('.slid'), tongue = el.querySelector('.stongue');
+    const kp = spinePath(pose), c = lm(pose).chakras;
+    const LEN = 520;
+    const ctl = (snakeCtl[pfx] ||= { p: on ? 1 : 0, awake: on ? 1 : 0, active: on, ch: on ? 1 : 0 });
+    const el = ref.current, body = el.querySelector('.sbody'), belly = el.querySelector('.sbelly'), head = el.querySelector('.shead'), tongue = el.querySelector('.stongue');
     const ida = el.querySelector('.ida'), pin = el.querySelector('.pin');
     const at = (s) => {
       s = Math.max(0, Math.min(kp.total, s)); let i = 1; while (i < kp.cum.length - 1 && kp.cum[i] < s) i++;
-      const t = (s - kp.cum[i - 1]) / (kp.cum[i] - kp.cum[i - 1] || 1), a = kp.all[i - 1], b = kp.all[i];
+      const t = (s - kp.cum[i - 1]) / (kp.cum[i] - kp.cum[i - 1] || 1), a = kp.pts[i - 1], b = kp.pts[i];
       return [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, Math.atan2(b[1] - a[1], b[0] - a[0])];
     };
     const reduce = reduceMotion();
+    const ys = CHAKRA_ORDER.map((k) => c[k]);
     const draw = (time = 0) => {
       const T = reduce ? 0 : time / 1000;
-      const hs = kp.coilLen + ctl.p * (kp.total - kp.coilLen);
-      const N = 70, L = [], R = [], C = [];
+      const hs = kp.coilLen * 0.98 + ctl.p * (kp.total - kp.coilLen);
+      const N = 80, L = [], R = [], C = [];
       for (let i = 0; i <= N; i++) {
         const u = i / N, s = hs - LEN * (1 - u);
         let [px, py, ang] = at(s);
-        const onSpine = s > kp.coilLen;
-        const wig = onSpine && idle ? Math.sin(u * 9 - T * 3) * 7 * ctl.awake * (0.3 + 0.7 * u) : 0;
+        const wig = Math.sin(u * 10 - T * 2.4) * 3.5 * ctl.awake;
         px += -Math.sin(ang) * wig; py += Math.cos(ang) * wig;
-        const w = 2 + 12 * Math.sin(Math.min(1, u * 1.05) * Math.PI * 0.92) * (u < 0.92 ? 1 : 0.75);
+        const w = 1.5 + 11 * Math.pow(Math.sin(Math.min(1, u * 1.02) * Math.PI * 0.94), 0.8);
         L.push([px - Math.sin(ang) * w, py + Math.cos(ang) * w]); R.push([px + Math.sin(ang) * w, py - Math.cos(ang) * w]); C.push([px, py, ang]);
       }
-      body.setAttribute('d', 'M' + [...L, ...R.reverse()].map((p) => p[0].toFixed(1) + ' ' + p[1].toFixed(1)).join(' L') + 'Z');
-      scales.setAttribute('d', 'M' + C.map((p) => p[0].toFixed(1) + ' ' + p[1].toFixed(1)).join(' L'));
+      const f = (p) => p[0].toFixed(1) + ' ' + p[1].toFixed(1);
+      body.setAttribute('d', 'M' + [...L, ...R.reverse()].map(f).join(' L') + 'Z');
+      belly.setAttribute('d', 'M' + C.slice(4, -6).map(f).join(' L'));
       const [hx, hy, ha] = C[C.length - 1];
-      const lift = ctl.awake * (onSpineHead(hs) ? 0 : 14);
-      head.setAttribute('transform', `translate(${hx.toFixed(1)} ${(hy - lift).toFixed(1)}) rotate(${(ha * 180 / Math.PI).toFixed(1)})`);
-      lids.forEach((l) => l.setAttribute('opacity', ctl.awake > 0.5 ? 0 : 1));
-      tongue.setAttribute('opacity', ctl.awake > 0.5 && Math.sin(T * 5) > 0.6 ? 1 : 0);
-      // side channels oscillate gently
-      const ys = CHAKRA_ORDER.map((k) => c[k]), amp = (pose === 'seated' ? 48 : 42), ph = Math.sin(T * 1.2) * 0.12;
-      const ch = (sgn) => { let d = `M${x} ${c.root}`; for (let i = 0; i < ys.length - 2; i++) { const y1 = ys[i + 1], m = (ys[i] + y1) / 2; d += ` Q${(x + sgn * (i % 2 ? -1 : 1) * amp * (1 + ph)).toFixed(1)} ${m.toFixed(1)} ${x} ${y1}`; } return d; };
-      ida.setAttribute('d', ch(1)); pin.setAttribute('d', ch(-1));
+      head.setAttribute('transform', `translate(${hx.toFixed(1)} ${hy.toFixed(1)}) rotate(${(ha * 180 / Math.PI).toFixed(1)})`);
+      tongue.setAttribute('opacity', ctl.awake > 0.5 && Math.sin(T * 4) > 0.55 ? 1 : 0);
+      // Ida and Pingala: weave up the spine, crossing at each chakra, oscillating
+      const ph = Math.sin(T * 1.3) * 0.16, amp = 46;
+      const ch = (sgn) => { let d = `M500 ${c.root}`; for (let i = 0; i < ys.length - 2; i++) { const y1 = ys[i + 1], m = (ys[i] + y1) / 2; d += ` Q${(500 + sgn * (i % 2 ? -1 : 1) * amp * (1 + ph * (i % 2 ? 1 : -1))).toFixed(1)} ${m.toFixed(1)} 500 ${y1}`; } return d + ` L500 ${c.thirdEye}`; };
+      ida.setAttribute('d', ch(-1)); pin.setAttribute('d', ch(1));
     };
-    const onSpineHead = (hs) => hs > kp.coilLen + 10;
     ctl.draw = draw; draw(0);
-    const stop = loop.add((t) => { if (ctl.active) draw(t); });
-    return stop;
+    return loop.add((t) => { if (ctl.active) draw(t); });
   }, [pose, pfx]);
-  const g = kundaliniPath(pose), x = P[pose].axisX, c = P[pose].chakras;
+  const c = lm(pose).chakras;
   return (
-    <g id={`${pfx}kundalini`} ref={ref}>
-      <path className="ch-sush" d={`M${x} ${c.root} L${x} ${c.crown}`} stroke="#F4F1EA" strokeWidth="3" strokeOpacity="0.7" strokeDasharray="2 7" strokeLinecap="round" fill="none" opacity={on ? 1 : 0} />
-      <path className="ida" stroke="#C9D7FF" strokeWidth="3.2" fill="none" pathLength="1" strokeDasharray="1" strokeDashoffset={on ? 0 : 1} />
-      <path className="pin" stroke="#FFB45E" strokeWidth="3.2" fill="none" pathLength="1" strokeDasharray="1" strokeDashoffset={on ? 0 : 1} />
+    <g id={`${pfx}kundalini`} ref={ref} className="kundalini">
+      <defs>
+        <linearGradient id={`${pfx}snakeG`} x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="#7FF0A8" /><stop offset="0.5" stopColor="#2FB866" /><stop offset="1" stopColor="#14713F" /></linearGradient>
+        <clipPath id={`${pfx}sushClip`}><rect className="sush-wipe" x="440" y={c.crown - 20} width="120" height={c.root - c.crown + 60} /></clipPath>
+        <Feather id={`${pfx}sushG`} color="#FFFFFF" inner={0.5} />
+      </defs>
+      <g className="ch-sush" clipPath={`url(#${pfx}sushClip)`} opacity={on ? 1 : 0}>
+        <line x1="500" y1={c.root + 20} x2="500" y2={c.crown} stroke="#FFFFFF" strokeOpacity="0.18" strokeWidth="18" strokeLinecap="round" />
+        <line x1="500" y1={c.root + 20} x2="500" y2={c.crown} stroke={CREAM} strokeWidth="4" strokeLinecap="round" />
+      </g>
+      <path className="ida" stroke="#C9D7FF" strokeWidth="3.4" fill="none" pathLength="1" strokeDasharray="1" strokeDashoffset={on ? 0 : 1} />
+      <path className="pin" stroke="#FFB45E" strokeWidth="3.4" fill="none" pathLength="1" strokeDasharray="1" strokeDashoffset={on ? 0 : 1} />
       <g className="snake" opacity={on ? 1 : 0}>
-        <path className="sbody" fill="url(#snakeG)" stroke="#0B1033" strokeWidth="1.5" />
-        <path className="sscale" fill="none" stroke="#C8FFD8" strokeOpacity="0.55" strokeWidth="2" strokeDasharray="3 9" />
+        <path className="sbody" fill={`url(#${pfx}snakeG)`} stroke="#062A17" strokeWidth="1.6" />
+        <path className="sbelly" fill="none" stroke="#D8FFE4" strokeOpacity="0.6" strokeWidth="2.2" strokeDasharray="2 7" strokeLinecap="round" />
         <g className="shead">
-          <path d="M-4 -10 Q14 -12 22 0 Q14 12 -4 10 Q-10 0 -4 -10 Z" fill="#3DBE7A" stroke="#0B1033" strokeWidth="1.5" />
-          <circle cx="10" cy="-5" r="2.4" fill="#0B1033" /><circle cx="10" cy="5" r="2.4" fill="#0B1033" />
-          <path className="slid" d="M7 -5 H13 M7 5 H13" stroke="#BFF5CF" strokeWidth="2" />
-          <path className="stongue" d="M22 0 L32 0 L36 -4 M32 0 L36 4" stroke="#FF6B5E" strokeWidth="1.6" fill="none" />
+          <path d="M-6 -11 Q10 -15 24 -5 Q30 0 24 5 Q10 15 -6 11 Q-12 0 -6 -11 Z" fill="#3DCB7E" stroke="#062A17" strokeWidth="1.6" />
+          <path d="M2 -7 Q12 -9 20 -3 M2 7 Q12 9 20 3" stroke="#0E5A31" strokeWidth="1.4" fill="none" />
+          <circle cx="13" cy="-6" r="2.6" fill="#FFE066" /><circle cx="13" cy="6" r="2.6" fill="#FFE066" />
+          <circle cx="13.6" cy="-6" r="1.1" fill="#062A17" /><circle cx="13.6" cy="6" r="1.1" fill="#062A17" />
+          <path className="stongue" d="M28 0 L38 0 L43 -4 M38 0 L43 4" stroke="#FF6B5E" strokeWidth="1.8" fill="none" strokeLinecap="round" />
         </g>
       </g>
-      <defs>
-        <linearGradient id="snakeG" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stopColor="#1E8A55" /><stop offset="0.5" stopColor="#3DBE7A" /><stop offset="1" stopColor="#8FF0B4" /></linearGradient>
-      </defs>
-      <path className="khidden" d={smooth(g.all.filter((_, i) => i % 4 === 0))} fill="none" stroke="none" />
     </g>
   );
 }
 
 /* ---------------- Tree of Life ---------------- */
-export function Tree({ pose, pfx, on = false }) {
-  const n = sefirot[pose], r = pose === 'seated' ? 20 : 18;
+export function sefirotFor(pose = 'stand') {
+  const c = lm(pose).chakras, dx = 104, u = (c.heart - c.crown) / 4;
+  return {
+    keter: [500, c.crown], chokhmah: [500 + dx, c.crown + u], binah: [500 - dx, c.crown + u],
+    chesed: [500 + dx, c.heart - u], gevurah: [500 - dx, c.heart - u], tiferet: [500, c.heart],
+    netzach: [500 + dx, (c.heart + c.sacral) / 2], hod: [500 - dx, (c.heart + c.sacral) / 2],
+    yesod: [500, c.sacral], malkhut: [500, c.root],
+  };
+}
+export const SEFIROT_PATHS = [['keter', 'chokhmah'], ['keter', 'binah'], ['keter', 'tiferet'], ['chokhmah', 'binah'], ['chokhmah', 'chesed'], ['binah', 'gevurah'], ['chokhmah', 'tiferet'], ['binah', 'tiferet'], ['chesed', 'gevurah'], ['chesed', 'tiferet'], ['gevurah', 'tiferet'], ['chesed', 'netzach'], ['gevurah', 'hod'], ['tiferet', 'netzach'], ['tiferet', 'hod'], ['tiferet', 'yesod'], ['netzach', 'hod'], ['netzach', 'yesod'], ['hod', 'yesod'], ['yesod', 'malkhut'], ['netzach', 'malkhut'], ['hod', 'malkhut']];
+
+export function Tree({ pose = 'stand', pfx = '', onPick, onHover }) {
+  const n = sefirotFor(pose), r = 19, gold = COLORS.solar;
   return (
-    <g id={`${pfx}tree`}>
+    <g id={`${pfx}tree`} className="tree">
+      <defs><Feather id={`${pfx}sefG`} color={gold} inner={0.7} /></defs>
       {SEFIROT_PATHS.map(([a, b], i) => (
-        <line key={i} className={`tpath tp-${a} tp-${b}`} x1={n[a][0]} y1={n[a][1]} x2={n[b][0]} y2={n[b][1]} stroke="#F5C542" strokeWidth="2.6" strokeOpacity="0.8" pathLength="1" strokeDasharray="1" strokeDashoffset={on ? 0 : 1} />
+        <line key={i} className={`tpath tp-${a} tp-${b}`} x1={n[a][0]} y1={n[a][1]} x2={n[b][0]} y2={n[b][1]} stroke={gold} strokeWidth="2.6" strokeOpacity="0.75" pathLength="1" strokeDasharray="1" strokeDashoffset="0" />
       ))}
       {Object.entries(n).map(([k, [x, y]]) => (
-        <g key={k} id={`${pfx}sef-${k}`} className="sef" transform={`translate(${x} ${y})`}>
-          <circle className="sef-glow" r={r * 1.9} fill="#F5C542" opacity={on ? 0.18 : 0} />
-          <circle r={r} fill="#0B1033" fillOpacity="0.85" stroke="#F5C542" strokeWidth="3" strokeOpacity={on ? 1 : 0.35} className="sef-ring" />
-          <circle className="sef-core" r={r * 0.38} fill="#F5C542" opacity={on ? 1 : 0} />
+        <g key={k} id={`${pfx}sef-${k}`} className="sef" data-k={k} transform={`translate(${x} ${y})`}
+          onClick={onPick ? () => onPick(k) : undefined} onPointerEnter={onHover ? () => onHover(k) : undefined} onPointerLeave={onHover ? () => onHover(null) : undefined}>
+          <circle className="sef-glow" r={r * 3.2} fill={`url(#${pfx}sefG)`} />
+          <circle className="sef-ring" r={r} fill="#0B1033" fillOpacity="0.9" stroke={gold} strokeWidth="3" />
+          <circle className="sef-core" r={r * 0.4} fill={gold} />
         </g>
       ))}
     </g>
   );
 }
 
-/* ---------------- Aura (gradient bands, no expensive blur) ---------------- */
-export function Aura({ pose, pfx, on = false }) {
-  const a = fields[pose].aura;
+/* ---------------- Aura: soft, blended color field ---------------- */
+export const auraCtl = {};
+export function Aura({ pose = 'stand', pfx = '' }) {
+  const seated = pose === 'seated';
+  const a = seated ? { cx: 500, cy: 880, rx: 560, ry: 620 } : { cx: 500, cy: 770, rx: 470, ry: 840 };
+  const ring = [COLORS.crown, COLORS.thirdEye, COLORS.throat, COLORS.heart, COLORS.solar, COLORS.sacral, COLORS.root];
   return (
-    <g id={`${pfx}aura`} opacity={on ? 1 : 0}>
+    <g id={`${pfx}aura`} className="aura">
+      <defs>
+        <radialGradient id={`${pfx}auraRainbow`}>
+          <stop offset="0.38" stopColor="#FFFFFF" stopOpacity="0.10" />
+          {ring.map((c, i) => <stop key={i} offset={0.5 + i * 0.065} stopColor={c} stopOpacity={0.26 - i * 0.02} />)}
+          <stop offset="1" stopColor={COLORS.root} stopOpacity="0" />
+        </radialGradient>
+        <radialGradient id={`${pfx}auraTint`}>
+          <stop offset="0.2" stopColor="#FFFFFF" stopOpacity="0" />
+          <stop className="tint-stop" offset="0.62" stopColor={COLORS.crown} stopOpacity="0.5" />
+          <stop className="tint-stop" offset="0.85" stopColor={COLORS.crown} stopOpacity="0.2" />
+          <stop className="tint-stop" offset="1" stopColor={COLORS.crown} stopOpacity="0" />
+        </radialGradient>
+        <radialGradient id={`${pfx}spotG`}><stop className="spot-stop" offset="0" stopColor="#FFFFFF" stopOpacity="0.85" /><stop className="spot-stop" offset="0.5" stopColor="#FFFFFF" stopOpacity="0.3" /><stop className="spot-stop" offset="1" stopColor="#FFFFFF" stopOpacity="0" /></radialGradient>
+      </defs>
       <g className="aura-breathe" style={{ transformOrigin: `${a.cx}px ${a.cy}px` }}>
-        <ellipse cx={a.cx} cy={a.cy} rx={a.rx} ry={a.ry} fill={`url(#${pfx}auraG)`} />
-        <ellipse id={`${pfx}aura-tint`} cx={a.cx} cy={a.cy} rx={a.rx * 0.86} ry={a.ry * 0.86} fill="#B98BF5" opacity="0.14" />
-        <ellipse cx={a.cx} cy={a.cy} rx={a.rx * 0.96} ry={a.ry * 0.96} fill="none" stroke="#DCE4FF" strokeOpacity="0.12" strokeWidth="2" />
+        <ellipse className="aura-rainbow" cx={a.cx} cy={a.cy} rx={a.rx} ry={a.ry} fill={`url(#${pfx}auraRainbow)`} />
+        <ellipse className="aura-tint" cx={a.cx} cy={a.cy} rx={a.rx * 0.95} ry={a.ry * 0.95} fill={`url(#${pfx}auraTint)`} opacity="0" />
       </g>
+      <circle className="aura-spot" r="110" fill={`url(#${pfx}spotG)`} opacity="0" />
     </g>
   );
 }
 
-/* ---------------- Torus: spindle torus around the body ---------------- */
+/* ---------------- Torus: spindle torus with the person in the centre ---------------- */
 export const torusCtl = {};
-export function torusGeometry(pose) {
-  const { cx, cy, R, r } = fields[pose].torus, tilt = 0.18;
+export function torusGeometry(pose = 'stand') {
+  const seated = pose === 'seated';
+  const cx = 500, cy = seated ? 860 : 770, R = seated ? 230 : 330, r = seated ? 520 : 780, tilt = 0.16;
   const proj = (X, Y, th) => { const x = X * Math.cos(th), z = X * Math.sin(th); return [cx + x, cy - (Y * Math.cos(tilt) - z * Math.sin(tilt)), z]; };
-  const meridian = (th) => { const pts = []; for (let i = 0; i <= 64; i++) { const ph = (i / 64) * Math.PI * 2; pts.push(proj(R + r * Math.cos(ph), r * Math.sin(ph), th)); } return pts; };
-  const loops = Array.from({ length: 14 }, (_, k) => smooth(meridian((k / 14) * Math.PI * 2)));
-  const rings = [0.45, 1.4, -1.4, -0.45, Math.PI].map((ph) => { const pts = []; for (let i = 0; i <= 64; i++) pts.push(proj(R + r * Math.cos(ph), r * Math.sin(ph), (i / 64) * Math.PI * 2)); return smooth(pts); });
-  return { loops, rings, proj, R, r };
+  const meridian = (th) => { const pts = []; for (let i = 0; i <= 72; i++) { const ph = (i / 72) * Math.PI * 2; pts.push(proj(R + r * Math.cos(ph), r * Math.sin(ph), th)); } return pts; };
+  const loops = Array.from({ length: 18 }, (_, k) => ({ d: smooth(meridian((k / 18) * Math.PI * 2)), th: (k / 18) * Math.PI * 2 }));
+  return { loops, proj, R, r, cx, cy };
 }
 
-export function Torus({ pose, pfx, on = false }) {
+export function Torus({ pose = 'stand', pfx = '' }) {
   const ref = useRef();
   useEffect(() => {
-    const g = torusGeometry(pose), ctl = (torusCtl[pfx] ||= { active: on, speed: 1 });
+    const g = torusGeometry(pose), ctl = (torusCtl[pfx] ||= { active: false, speed: 1 });
     const dots = [...ref.current.querySelectorAll('.tdot')];
-    const ph0 = -Math.acos(-g.R / g.r);
     const reduce = reduceMotion();
+    const ph0 = Math.PI - Math.acos(g.R / g.r); // where a loop crosses the axis at the bottom
     const draw = (time) => {
       const T = reduce ? 0 : time / 1000;
       dots.forEach((d, i) => {
-        const th = (i / dots.length) * Math.PI * 2 + 0.3, u = ((T * 0.09 * ctl.speed + i * 0.137) % 1);
-        // rise up the centre, out over the crown, down the outside, back in at the feet
+        const th = ((i % 6) / 6) * Math.PI * 2 + (i > 5 ? 0.5 : 0), u = ((T * 0.075 * ctl.speed + i * 0.083) % 1);
+        // up through the centre, out over the crown, down the outside, back in at the feet
         const ph = ph0 - u * Math.PI * 2, [x, y, z] = g.proj(g.R + g.r * Math.cos(ph), g.r * Math.sin(ph), th);
-        d.setAttribute('cx', x.toFixed(1)); d.setAttribute('cy', y.toFixed(1)); d.setAttribute('opacity', (0.45 + 0.55 * (z / (g.R + g.r) + 1) / 2).toFixed(2));
+        d.setAttribute('cx', x.toFixed(1)); d.setAttribute('cy', y.toFixed(1)); d.setAttribute('opacity', (0.35 + 0.65 * (z / (g.R + g.r) + 1) / 2).toFixed(2));
       });
     };
     draw(0);
@@ -333,49 +263,71 @@ export function Torus({ pose, pfx, on = false }) {
   }, [pose, pfx]);
   const g = torusGeometry(pose);
   return (
-    <g id={`${pfx}torus`} ref={ref} opacity={on ? 1 : 0}>
-      {g.rings.map((d, i) => <path key={'r' + i} className="tloop" d={d} fill="none" stroke="#8FA0FF" strokeWidth="1.4" strokeOpacity="0.3" pathLength="1" strokeDasharray="1" strokeDashoffset={on ? 0 : 1} />)}
-      {g.loops.map((d, i) => <path key={i} className="tloop" d={d} fill="none" stroke="#9FB0FF" strokeWidth="1.8" strokeOpacity="0.5" pathLength="1" strokeDasharray="1" strokeDashoffset={on ? 0 : 1} />)}
-      {Array.from({ length: 10 }, (_, i) => <circle key={i} className="tdot" r={pose === 'seated' ? 7 : 9} fill="#fff" />)}
+    <g id={`${pfx}torus`} ref={ref} className="torus">
+      <defs>
+        <linearGradient id={`${pfx}torG`} x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0" stopColor="#C9B8FF" /><stop offset="0.3" stopColor="#8FA0FF" /><stop offset="0.5" stopColor="#7FE3FF" /><stop offset="0.7" stopColor="#8FA0FF" /><stop offset="1" stopColor="#B98BF5" />
+        </linearGradient>
+      </defs>
+      <g className="tglow">{g.loops.map((l, i) => <path key={i} d={l.d} fill="none" stroke="#8FA0FF" strokeOpacity="0.12" strokeWidth="9" />)}</g>
+      <g className="tlines">{g.loops.map((l, i) => <path key={i} className="tloop" d={l.d} fill="none" stroke={`url(#${pfx}torG)`} strokeWidth="2.2" strokeOpacity={0.45 + 0.35 * Math.abs(Math.sin(l.th))} pathLength="1" strokeDasharray="1" />)}</g>
+      {Array.from({ length: 12 }, (_, i) => <circle key={i} className="tdot" r={pose === 'seated' ? 6 : 8} fill="#fff" />)}
     </g>
   );
 }
 
-/* ---------------- Mer-Ka-Ba: counter-rotating star tetrahedron ---------------- */
+/* ---------------- Mer-Ka-Ba: two counter-rotating tetrahedra ---------------- */
 export const merkabaCtl = {};
-const up = [[0, 1, 0], ...[0, 1, 2].map((i) => { const a = (i * 2 * Math.PI) / 3; return [0.943 * Math.cos(a), -1 / 3, 0.943 * Math.sin(a)]; })];
-const down = up.map(([x, y, z]) => [x, -y, -z]);
+const TUP = [[0, 1, 0], ...[0, 1, 2].map((i) => { const a = (i * 2 * Math.PI) / 3; return [0.943 * Math.cos(a), -1 / 3, 0.943 * Math.sin(a)]; })];
+const TDN = TUP.map(([x, y, z]) => [-x, -y, -z]); // point reflection: a true star tetrahedron
+const EDGES = [[0, 1], [0, 2], [0, 3], [1, 2], [2, 3], [3, 1]];
 const FACES = [[0, 1, 2], [0, 2, 3], [0, 3, 1], [1, 2, 3]];
 
-export function Merkaba({ pose, pfx, on = false }) {
+export function Merkaba({ pose = 'stand', pfx = '' }) {
   const ref = useRef();
   useEffect(() => {
-    const geo = fields[pose].merkaba, seed = fields[pose].seed;
-    const ctl = (merkabaCtl[pfx] ||= { scale: on ? 1 : 0.05, spin: on ? 1 : 0, disc: 0, rotU: 0.4, rotD: -0.4, active: on });
+    const seated = pose === 'seated';
+    const geo = seated ? { cx: 500, cy: 860, size: 1300 } : { cx: 500, cy: 760, size: 1760 };
+    const ctl = (merkabaCtl[pfx] ||= { spin: 1, disc: 0, rotU: 0.35, rotD: -0.35, split: 0, upA: 1, dnA: 1, active: false });
     let last = performance.now();
-    const el = ref.current, polys = el.querySelectorAll('polygon'), disc = el.querySelector('.disc');
-    const reduce = reduceMotion();
+    const el = ref.current, fU = el.querySelectorAll('.mk-up polygon'), fD = el.querySelectorAll('.mk-dn polygon'), eU = el.querySelectorAll('.mk-up line'), eD = el.querySelectorAll('.mk-dn line'), disc = el.querySelector('.disc');
+    const gU = el.querySelector('.mk-up'), gD = el.querySelector('.mk-dn');
+    const reduce = reduceMotion(), rx = 0.2;
     const draw = (now) => {
       const dt = Math.min(0.05, (now - last) / 1000); last = now;
-      if (!reduce) { ctl.rotU += dt * 0.45 * ctl.spin; ctl.rotD -= dt * 0.45 * ctl.spin; }
-      const s = geo.size * ctl.scale, k = Math.min(1, ctl.scale);
-      const cx = seed.cx + (geo.cx - seed.cx) * k, cy = seed.cy + (geo.cy - seed.cy) * k, rx = 0.22;
-      const pr = (ry) => ([x, y, z]) => { const x1 = x * Math.cos(ry) + z * Math.sin(ry), z1 = -x * Math.sin(ry) + z * Math.cos(ry); const y1 = y * Math.cos(rx) - z1 * Math.sin(rx); return [cx + x1 * s * 0.5, cy - y1 * s * 0.5]; };
-      let i = 0;
-      for (const [T, ry] of [[up, ctl.rotU], [down, ctl.rotD]]) { const v = T.map(pr(ry)); for (const f of FACES) polys[i++].setAttribute('points', f.map((j) => v[j].map((n) => n.toFixed(1)).join(',')).join(' ')); }
-      disc.setAttribute('rx', (geo.size * 0.95 * ctl.disc).toFixed(1)); disc.setAttribute('ry', (geo.size * 0.16 * ctl.disc).toFixed(1));
-      disc.setAttribute('cx', cx); disc.setAttribute('cy', cy); disc.setAttribute('opacity', (0.5 * ctl.disc).toFixed(2));
+      if (!reduce) { ctl.rotU += dt * 0.5 * ctl.spin; ctl.rotD -= dt * 0.5 * ctl.spin; }
+      const s = geo.size * 0.5;
+      const pr = (ry, ox) => ([x, y, z]) => { const x1 = x * Math.cos(ry) + z * Math.sin(ry), z1 = -x * Math.sin(ry) + z * Math.cos(ry); const y1 = y * Math.cos(rx) - z1 * Math.sin(rx), z2 = y * Math.sin(rx) + z1 * Math.cos(rx); return [geo.cx + ox + x1 * s, geo.cy - y1 * s, z2]; };
+      const put = (T, ry, ox, faces, edges) => {
+        const v = T.map(pr(ry, ox));
+        FACES.forEach((f, i) => faces[i].setAttribute('points', f.map((j) => v[j][0].toFixed(1) + ',' + v[j][1].toFixed(1)).join(' ')));
+        EDGES.forEach(([a, b], i) => { const e = edges[i], z = (v[a][2] + v[b][2]) / 2; e.setAttribute('x1', v[a][0].toFixed(1)); e.setAttribute('y1', v[a][1].toFixed(1)); e.setAttribute('x2', v[b][0].toFixed(1)); e.setAttribute('y2', v[b][1].toFixed(1)); e.setAttribute('stroke-opacity', (0.35 + 0.65 * (z + 1) / 2).toFixed(2)); });
+      };
+      const off = ctl.split * geo.size * 0.42;
+      put(TUP, ctl.rotU, -off, fU, eU); put(TDN, ctl.rotD, off, fD, eD);
+      gU.setAttribute('opacity', ctl.upA); gD.setAttribute('opacity', ctl.dnA);
+      disc.setAttribute('rx', (geo.size * 0.78 * ctl.disc).toFixed(1)); disc.setAttribute('ry', (geo.size * 0.12 * ctl.disc).toFixed(1));
+      disc.setAttribute('cx', geo.cx); disc.setAttribute('cy', geo.cy); disc.setAttribute('opacity', (0.6 * ctl.disc).toFixed(2));
     };
     ctl.draw = () => draw(performance.now());
     draw(last);
     return loop.add((t) => { if (ctl.active) draw(t); });
   }, [pose, pfx]);
+  const tet = (cls, fill) => (
+    <g className={cls}>
+      {FACES.map((_, i) => <polygon key={i} fill={fill} />)}
+      {EDGES.map((_, i) => <line key={i} stroke="#FFFFFF" strokeWidth="2.4" strokeLinecap="round" />)}
+    </g>
+  );
   return (
-    <g id={`${pfx}merkaba`} ref={ref} opacity={on ? 1 : 0}>
+    <g id={`${pfx}merkaba`} ref={ref} className="merkaba">
+      <defs>
+        <linearGradient id={`${pfx}glassUp`} x1="0" y1="0" x2="1" y2="1"><stop offset="0" stopColor="#FFE9A8" stopOpacity="0.14" /><stop offset="1" stopColor="#FFD43B" stopOpacity="0.03" /></linearGradient>
+        <linearGradient id={`${pfx}glassDn`} x1="1" y1="1" x2="0" y2="0"><stop offset="0" stopColor="#C9D7FF" stopOpacity="0.14" /><stop offset="1" stopColor="#8FA0FF" stopOpacity="0.03" /></linearGradient>
+      </defs>
       <ellipse className="disc" fill="none" stroke="#DCE4FF" strokeWidth="3" />
-      {Array.from({ length: 8 }).map((_, i) => (
-        <polygon key={i} className={i < 4 ? 'mk-up' : 'mk-dn'} fill={`url(#${pfx}${i < 4 ? 'glassUp' : 'glassDn'})`} stroke="#FFFFFF" strokeOpacity="0.92" strokeWidth="2.2" strokeLinejoin="round" />
-      ))}
+      {tet('mk-up', `url(#${pfx}glassUp)`)}
+      {tet('mk-dn', `url(#${pfx}glassDn)`)}
     </g>
   );
 }
