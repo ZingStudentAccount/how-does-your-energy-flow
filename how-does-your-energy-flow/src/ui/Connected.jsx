@@ -7,11 +7,12 @@ import Figure from '../scene/Figure.jsx';
 import { synthesis, CHAPTER_COLORS, COLORS, parts, site, sources, nw } from '../content.js';
 
 const pfx = 'f-';
+const bold = (t) => t.split(/\*\*(.+?)\*\*/).map((x, i) => (i % 2 ? <strong key={i}>{x}</strong> : x));
 const ALL = synthesis.layers.map((l) => l.id);
 const color = (id) => (id === 'breath' ? COLORS.practice : CHAPTER_COLORS[id]);
 
 export default function Connected() {
-  const [sel, setSel] = useState(['chakras', 'kundalini']);
+  const [sel, setSel] = useState(ALL);
   const [drawer, setDrawer] = useState(false);
   const svg = useRef();
   const toggle = (id) => setSel((s) => (s.includes(id) ? s.filter((x) => x !== id) : [...s, id]));
@@ -25,6 +26,7 @@ export default function Connected() {
   useEffect(() => { svg.current.querySelectorAll('.chakra').forEach((c) => c.classList.add('on')); }, []);
   const copy = useMemo(() => {
     if (!sel.length) return [synthesis.empty];
+    if (sel.length === ALL.length) return synthesis.all;
     const rel = synthesis.relations.filter(([pair]) => pair.every((p) => sel.includes(p))).map(([, t]) => t);
     return (rel.length ? rel : sel.map((id) => synthesis.lines[id])).slice(0, 2);
   }, [sel]);
@@ -60,7 +62,7 @@ export default function Connected() {
           ))}
         </fieldset>
         <div className="lc-actions"><button type="button" onClick={() => setSel(ALL)}>Show all</button><button type="button" onClick={() => setSel([])}>Clear</button></div>
-        <div className="lc-copy glass" aria-live="polite">{copy.map((t, i) => <p key={i}>{nw(t)}</p>)}</div>
+        <div className={`lc-copy glass scrollable ${copy.length > 2 ? 'long' : ''}`} aria-live="polite" tabIndex="0">{copy.map((t, i) => <p key={i}>{bold(nw(t))}</p>)}</div>
         <p className="closing">{nw(synthesis.closing)}</p>
       </div>
       <footer className={`site-footer anim ${drawer ? 'open' : ''}`}>
@@ -70,8 +72,8 @@ export default function Connected() {
             Sources <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 15l6-6 6 6" /></svg>
           </button>
         </div>
-        <div id="sources" className="drawer scrollable" hidden={!drawer}>
-          <h3>Sources</h3>
+        <div id="sources" className="drawer scrollable" hidden={!drawer} role="region" aria-label="Sources">
+          <div className="drawer-head"><h3>Sources</h3><button type="button" className="drawer-x" onClick={() => setDrawer(false)} aria-label="Close sources">×</button></div>
           <ol>{sources.map(([t, pub, url]) => <li key={url}><a href={url} target="_blank" rel="noopener noreferrer">{t}</a> <span>{pub}</span></li>)}</ol>
         </div>
       </footer>

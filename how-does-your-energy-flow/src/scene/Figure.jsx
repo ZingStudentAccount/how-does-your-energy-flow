@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef } from 'react';
 import { POSES, shapesFor, LANDMARKS } from '../lib/figure.js';
+import { Art } from './Art.jsx';
 
 export const CREAM = '#F4F1EA';
 export const BODY = '#0E1546';
@@ -27,6 +28,14 @@ export default function Figure({ id, pose = 'stand', face = 'calm', fill = BODY,
   const shapes = useMemo(() => shapesFor(p), [p]);
   const sid = `${id}-shape`;
   const lm = LANDMARKS[pose === 'seated' ? 'seated' : 'stand'];
+  // Zing's traced drawings replace the old rig wherever there is one
+  const artKey = pose === 'seated' ? 'seated' : pose === 'stand' ? (/back/.test(id) ? 'standBack' : 'standFront') : null;
+  if (artKey) return (
+    <g id={id} className="figure">
+      <Art k={artKey} fill={fill} glow={glow} />
+      {face && <Face id={id} lm={lm} mood={face} />}
+    </g>
+  );
   return (
     <g id={id} className="figure">
       <defs><g id={sid}>{shapes.map((s, i) => <Shape key={i} s={s} />)}</g></defs>
@@ -78,6 +87,16 @@ export function RigFigure({ id, pose = 'stand', rigRef, face = false }) {
       <use href={`#${sid}`} fill="none" stroke={CREAM} strokeWidth="3.6" />
       <use href={`#${sid}`} fill={BODY} stroke="none" />
       {face && <Face id={id} lm={LANDMARKS.stand} mood="calm" />}
+    </g>
+  );
+}
+
+// Moving meditation: Zing's four pose drawings stacked; the director crossfades between them.
+export const MOVE_POSES = [['stand', 'standFront'], ['tree', 'poseTree'], ['clouds', 'poseClouds'], ['sky', 'poseSky']];
+export function MoveFigure({ id }) {
+  return (
+    <g id={id} className="figure move-fig">
+      {MOVE_POSES.map(([p, k], n) => <Art key={p} k={k} className={`mpose mp-${p}`} style={{ opacity: n === 0 ? 1 : 0 }} />)}
     </g>
   );
 }

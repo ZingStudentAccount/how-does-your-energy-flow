@@ -111,6 +111,7 @@ export function bindInput() {
   let last = 0, lastAbs = 0, accY = 0, accX = 0;
   const canScroll = (t, dy) => {
     for (let el = t; el && el !== document.body; el = el.parentElement) {
+      if (el.classList?.contains('drawer')) return true; // the open Sources list never moves the page
       if (el.classList?.contains('scrollable')) {
         if (dy > 0 && el.scrollTop + el.clientHeight < el.scrollHeight - 2) return true;
         if (dy < 0 && el.scrollTop > 2) return true;

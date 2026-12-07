@@ -21,7 +21,11 @@ export const CHAPTER_COLORS = {
   think: COLORS.frequency, say: COLORS.frequency, surround: COLORS.frequency,
   mindfulness: COLORS.practice, movement: COLORS.practice, sound: COLORS.practice,
 };
-export const GROUP_COLORS = { centers: [COLORS.sacral, COLORS.solar], flows: ['#FF6B5E', COLORS.heart], fields: [COLORS.crown, '#8FA0FF'] };
+export const GROUP_COLORS = {
+  centers: [COLORS.sacral, COLORS.solar], flows: ['#FF6B5E', COLORS.heart], fields: [COLORS.crown, '#8FA0FF'],
+  think: [COLORS.frequency], say: [COLORS.frequency], surround: [COLORS.frequency],
+  mindfulness: [COLORS.practice], movement: [COLORS.practice], sound: [COLORS.practice],
+};
 
 // Globe stops. `spin: true` keeps the globe turning (worldwide teachings).
 export const regions = {
@@ -226,12 +230,17 @@ export const synthesis = {
     [['meridians', 'kundalini'], 'Both picture energy traveling pathways: a branching network, or one rising current.'],
   ],
   empty: 'Select one or more layers to see how they relate.',
+  all: [
+    '**Everything together.** Qi flows through the meridians, a branching network that reaches every part of the body. Down the center, the chakras gather prana in seven centers, and kundalini rises through each one like a current through a channel. The Tree of Life maps that same path from ground to crown in another tradition.',
+    '**It all feeds your field.** The aura is the glow around you, and its colors are read as your mood and health. The torus shows that field in motion: up through your center, out over the crown, and back in at your feet. The Mer-Ka-Ba frames the whole field as a spinning, geometric light body.',
+    '**Breath and vibration are how you work with it.** Slow breathing, chanting and sound are said to steady the flow, open the centers, and brighten the field. That is why every tradition here pairs its map with a practice.',
+  ],
   closing: 'Notice your energy. Then choose how it flows.',
 };
 
 export const nav = [
   { key: 'intro', label: 'Intro' },
-  { key: 'one', label: 'Your Energy', subs: [['centers', 'Centers'], ['flows', 'Flows'], ['fields', 'Fields']] },
+  { key: 'one', label: 'Your Energy', subs: [['centers', 'Centers', [['chakras', 'Chakras'], ['tree', 'Tree of Life']]], ['flows', 'Flows', [['meridians', 'Meridians'], ['kundalini', 'Kundalini']]], ['fields', 'Fields', [['aura', 'Aura'], ['torus', 'Torus'], ['merkaba', 'Mer-Ka-Ba']]]] },
   { key: 'two', label: 'What Shapes You', subs: [['think', 'Thoughts'], ['say', 'Words'], ['surround', 'Surroundings']] },
   { key: 'three', label: 'Working With It', subs: [['mindfulness', 'Mindfulness'], ['movement', 'Movement'], ['sound', 'Sound']] },
   { key: 'four', label: 'Connected' },

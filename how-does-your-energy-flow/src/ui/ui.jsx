@@ -5,14 +5,14 @@ import { geoOrthographic, geoPath, geoGraticule10 } from 'd3-geo';
 import { feature } from 'topojson-client';
 import landTopo from '../lib/land-110m.json';
 import { regions, nav, GROUP_COLORS } from '../content.js';
-import { director, go, goId, slide } from '../engine/director.js';
+import { director, go, goId, slide, next, prev } from '../engine/director.js';
 import { sound } from '../engine/sound.js';
 import { loop } from '../scene/layers.jsx';
 
 /* ---------- Group symbols: Centers / Flows / Fields ----------
    Two colors = the symbol slowly shifts between them (used on the overview screens).
    One color = the chapter's own color. */
-export function GroupSymbol({ kind, colors = GROUP_COLORS[kind], size = 120, className = '' }) {
+export function GroupSymbol({ kind, colors = GROUP_COLORS[kind] || ['#7FE3FF'], size = 120, className = '' }) {
   const id = useRef(`gs${Math.random().toString(36).slice(2, 8)}`).current;
   const [c1, c2 = c1] = colors;
   const anim = c1 !== c2 ? <animate attributeName="stop-color" values={`${c1};${c2};${c1}`} dur="7s" repeatCount="indefinite" /> : null;
@@ -38,6 +38,40 @@ export function GroupSymbol({ kind, colors = GROUP_COLORS[kind], size = 120, cla
         <g className="gs-ring-v"><ellipse cx="60" cy="60" rx="24" ry="42" /></g>
         <g className="gs-ring-h"><ellipse cx="60" cy="60" rx="44" ry="13" strokeOpacity="0.75" /></g>
         <circle cx="60" cy="60" r="7" fill={`url(#${id})`} stroke="none" />
+      </g>}
+      {kind === 'think' && <g fill="none" stroke={`url(#${id})`} strokeWidth="3.4" strokeLinecap="round">
+        <circle cx="60" cy="60" r="34" fill={`url(#${id}r)`} stroke="none" className="gs-glow" />
+        <circle cx="42" cy="78" r="9" fill={`url(#${id})`} stroke="none" />
+        {[0, 1, 2].map((i) => <path key={i} className="gs-arc" d={`M${42 + 20 + i * 14} 78 A${20 + i * 14} ${20 + i * 14} 0 0 0 42 ${78 - 20 - i * 14}`} style={{ animationDelay: `${i * 0.35}s` }} />)}
+      </g>}
+      {kind === 'say' && <g fill="none" stroke={`url(#${id})`} strokeWidth="3.4" strokeLinecap="round">
+        <circle cx="60" cy="60" r="34" fill={`url(#${id}r)`} stroke="none" className="gs-glow" />
+        <circle cx="30" cy="60" r="8" fill={`url(#${id})`} stroke="none" />
+        {[0, 1, 2].map((i) => { const r = 16 + i * 14; return <path key={i} className="gs-arc" d={`M${30 + r * 0.6} ${60 - r * 0.8} A${r} ${r} 0 0 1 ${30 + r * 0.6} ${60 + r * 0.8}`} style={{ animationDelay: `${i * 0.35}s` }} />; })}
+      </g>}
+      {kind === 'surround' && <g fill="none" stroke={`url(#${id})`} strokeWidth="3.4" strokeLinecap="round" strokeLinejoin="round">
+        <circle cx="60" cy="60" r="34" fill={`url(#${id}r)`} stroke="none" className="gs-glow" />
+        <rect x="34" y="34" width="52" height="52" rx="8" />
+        <circle className="gs-ring" cx="60" cy="60" r="18" />
+        <circle cx="60" cy="60" r="7" fill={`url(#${id})`} stroke="none" />
+      </g>}
+      {kind === 'mindfulness' && <g fill="none" stroke={`url(#${id})`} strokeWidth="3.4" strokeLinecap="round" strokeLinejoin="round">
+        <circle cx="60" cy="60" r="34" fill={`url(#${id}r)`} stroke="none" className="gs-glow" />
+        <path d="M60 86 Q44 66 60 42 Q76 66 60 86 Z" />
+        <path d="M60 86 Q34 82 28 60 Q50 62 60 86 Z" strokeOpacity="0.8" />
+        <path d="M60 86 Q86 82 92 60 Q70 62 60 86 Z" strokeOpacity="0.8" />
+        <circle className="gs-breath" cx="60" cy="28" r="6" fill={`url(#${id})`} stroke="none" />
+      </g>}
+      {kind === 'movement' && <g fill="none" stroke={`url(#${id})`} strokeWidth="3.4" strokeLinecap="round">
+        <circle cx="60" cy="60" r="34" fill={`url(#${id}r)`} stroke="none" className="gs-glow" />
+        <path className="gs-wave" d="M60 60 C76 40 102 44 102 60 C102 76 76 80 60 60 C44 40 18 44 18 60 C18 76 44 80 60 60 Z" pathLength="1" />
+        <circle cx="60" cy="60" r="6" fill={`url(#${id})`} stroke="none" />
+      </g>}
+      {kind === 'sound' && <g fill="none" stroke={`url(#${id})`} strokeWidth="3.4" strokeLinecap="round">
+        <circle cx="60" cy="60" r="34" fill={`url(#${id}r)`} stroke="none" className="gs-glow" />
+        <ellipse cx="60" cy="70" rx="30" ry="8" />
+        <path d="M30 70 Q32 94 60 94 Q88 94 90 70" />
+        {[0, 1].map((i) => <path key={i} className="gs-arc" d={`M${44 - i * 10} ${54 - i * 12} Q60 ${42 - i * 14} ${76 + i * 10} ${54 - i * 12}`} style={{ animationDelay: `${i * 0.5}s` }} />)}
       </g>}
     </svg>
   );
@@ -99,7 +133,8 @@ export function GlobeCard() {
   );
 }
 
-/* ---------- Side nav ---------- */
+/* ---------- Side nav ----------
+   Part → group → chapter. The current spot's dot glows in that chapter's own color. */
 export function SideNav() {
   const [cur, setCur] = useState(director.cur);
   const [edge, setEdge] = useState(false);
@@ -111,22 +146,33 @@ export function SideNav() {
   }, []);
   const st = director.steps[cur.s] || {};
   const onHero = cur.s === 0;
-  const activeTop = st.navTop, activeSub = st.navSub;
+  const activeTop = st.navTop, activeSub = st.navSub, activeCh = (st.id || '').replace(/-close$/, '');
+  const col = st.color || (activeSub && GROUP_COLORS[activeSub]?.[0]) || '#DCE4FF';
   const jump = (k) => { setCollapsed(true); const target = director.steps.findIndex((x) => x.navTarget === k); if (target >= 0) go(target); };
+  const jumpCh = (k) => { setCollapsed(true); goId(k); };
   return (
-    <nav className={`sidenav ${onHero && !edge ? 'hidden' : ''} ${collapsed ? 'collapsed' : ''}`} aria-label="Sections" onPointerLeave={() => setCollapsed(false)}>
+    <nav className={`sidenav ${onHero && !edge ? 'hidden' : ''} ${collapsed ? 'collapsed' : ''}`} aria-label="Sections" style={{ '--c': col }} onPointerLeave={() => setCollapsed(false)}>
       <ol>
         {nav.map((n) => (
           <li key={n.key} className={activeTop === n.key ? 'active' : ''}>
-            <button type="button" onClick={() => jump(n.key)} aria-current={activeTop === n.key ? 'true' : undefined}>
+            <button type="button" onClick={() => jump(n.key)} aria-current={activeTop === n.key && !activeSub ? 'true' : undefined}>
               <span className="dot" /><span className="lbl">{n.label}</span>
             </button>
-            {n.subs && <ol className="subs">{n.subs.map(([k, l]) => (
-              <li key={k} className={activeSub === k ? 'active' : ''}><button type="button" onClick={() => jump(k)}><span className="dot sm" /><span className="lbl">{l}</span></button></li>
-            ))}</ol>}
+            {n.subs && <ol className="subs">{n.subs.map(([k, l, chs]) => {
+              const subOn = activeSub === k;
+              return (
+                <li key={k} className={`${subOn ? 'active' : ''} ${chs ? 'has-ch' : ''}`}>
+                  <button type="button" onClick={() => jump(k)} aria-current={subOn && (!chs || !chs.some(([c]) => c === activeCh)) ? 'true' : undefined}><span className="dot sm" /><span className="lbl">{l}</span></button>
+                  {chs && <ol className="chs">{chs.map(([c, cl]) => (
+                    <li key={c} className={activeCh === c ? 'active' : ''}><button type="button" onClick={() => jumpCh(c)} aria-current={activeCh === c ? 'true' : undefined}><span className="dot xs" /><span className="lbl">{cl}</span></button></li>
+                  ))}</ol>}
+                </li>
+              );
+            })}</ol>}
           </li>
         ))}
       </ol>
+      <p className="nav-here" aria-hidden="true"><span className="dot" />{st.title || ''}</p>
     </nav>
   );
 }
@@ -139,16 +185,18 @@ export function SlideControl() {
   const st = director.steps[cur.s] || {}, n = st.slides || 1;
   if (n < 2) return <div className="slide-ctl off" aria-hidden="true" />;
   const label = st.slideLabels?.[cur.i + 1];
+  const nx = director.steps[cur.s + 1] || {};
+  const nextTitle = nx.title || (nx.id?.endsWith('-close') ? 'Wrap-up' : 'Next section');
   return (
     <div className="slide-ctl glass" role="group" aria-label={`${st.title || 'Chapter'} slides`} style={{ '--c': st.color }}>
-      <button type="button" className="arrow" onClick={() => slide(-1)} disabled={cur.i === 0} aria-label="Previous slide">
+      <button type="button" className="arrow" onClick={() => (cur.i === 0 ? prev() : slide(-1))} aria-label={cur.i === 0 ? 'Previous section' : 'Previous slide'}>
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7" /></svg>
       </button>
       <div className="slide-mid">
         <div className="dots" aria-hidden="true">{Array.from({ length: n }, (_, k) => <span key={k} className={k === cur.i ? 'on' : ''} onClick={() => go(cur.s, k)} />)}</div>
-        <p className="next-lbl">{label ? <>Next: <strong>{label}</strong></> : cur.i === n - 1 ? 'Scroll down to continue' : ''}</p>
+        <p className="next-lbl">{label ? <>Next: <strong>{label}</strong></> : <>Next: <strong>{nextTitle}</strong></>}</p>
       </div>
-      <button type="button" className={`arrow next ${!seen ? 'nudge' : ''}`} onClick={() => slide(1)} disabled={cur.i === n - 1} aria-label="Next slide">
+      <button type="button" className={`arrow next ${!seen ? 'nudge' : ''} ${cur.i === n - 1 ? 'onward' : ''}`} onClick={() => (cur.i === n - 1 ? next() : slide(1))} aria-label={cur.i === n - 1 ? 'Next section' : 'Next slide'}>
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7" /></svg>
       </button>
       <span className="sr-only" aria-live="polite">{`Slide ${cur.i + 1} of ${n}`}</span>

@@ -4,8 +4,9 @@
 import { gsap } from 'gsap';
 import { intro, groups, parts, chapters, shapes, practice, CHAPTER_COLORS, GROUP_COLORS, COLORS, nw } from '../content.js';
 import { CHAKRA_ORDER, snakeCtl, torusCtl, merkabaCtl, auraCtl, sefirotFor } from '../scene/layers.jsx';
-import { profileCtl, Wave } from '../scene/scenes2.jsx';
-import { LANDMARKS, POSES, lerpPose } from '../lib/figure.js';
+import { useState } from 'react';
+import { profileCtl, Wave, WAVE_MOODS } from '../scene/scenes2.jsx';
+import { LANDMARKS } from '../lib/figure.js';
 import { MERIDIAN_COLORS } from '../lib/meridians.js';
 import { director, go, goId, applyCam } from './director.js';
 import { stageApi } from '../scene/Stage.jsx';
@@ -33,7 +34,7 @@ const Head = ({ crumbs, color, title, lead, group, children }) => (
   </header>
 );
 export const Card = ({ slide, side = 'r', top = 'mid', color, kicker, title, children, delay, wide, className = '', label }) => (
-  <article className={`card glass anim pos-${side} top-${top} ${wide ? 'wide' : ''} ${className}`} data-slide={slide} data-delay={delay} style={{ '--c': color }} aria-label={label}>
+  <article className={`card glass anim scrollable pos-${side} top-${top} ${wide ? 'wide' : ''} ${className}`} data-slide={slide} data-delay={delay} style={{ '--c': color }} aria-label={label}>
     <span className="blob b1" aria-hidden="true" /><span className="blob b2" aria-hidden="true" />
     {kicker && <p className="kicker">{kicker}</p>}
     {title && <h3>{title}</h3>}
@@ -42,6 +43,26 @@ export const Card = ({ slide, side = 'r', top = 'mid', color, kicker, title, chi
 );
 const Closer = ({ text }) => <div className="closer anim"><p>{nw(text)}</p></div>;
 const PartDivider = ({ p }) => <div className="part-div anim"><p className="kicker">{p.kicker}</p><h2>{nw(p.title)}</h2></div>;
+
+/* Try it: a left-to-right Harsh ↔ Kind slider */
+const sayTry = {};
+function SayTry({ list }) {
+  const start = list.findIndex(([, m]) => m === 1);
+  const [v, setV] = useState(start);
+  sayTry.reset = () => { setV(start); profileCtl.mood = list[start][1]; };
+  const [q, m] = list[v];
+  const pick = (n) => { setV(n); gsap.to(profileCtl, { mood: list[n][1], duration: 0.6, overwrite: true }); };
+  return (
+    <div className="say-try" style={{ '--sc': WAVE_MOODS[m].color }}>
+      <p className="say-q" aria-live="polite">“{q}”</p>
+      <Wave key={m} mood={m} w={300} h={46} />
+      <input className="say-range" type="range" min="0" max={list.length - 1} step="1" value={v} aria-label="From harsh to kind" aria-valuetext={q}
+        onChange={(e) => pick(+e.target.value)} />
+      <div className="say-ticks" aria-hidden="true">{list.map(([, mm], n) => <button type="button" tabIndex="-1" key={n} className={n === v ? 'on' : ''} style={{ '--tc': WAVE_MOODS[mm].color }} onClick={() => pick(n)} />)}</div>
+      <div className="spec-scale" aria-hidden="true"><span>Harsh</span><span>Kind</span></div>
+    </div>
+  );
+}
 
 /* ---------- helpers for scene changes ---------- */
 const lit = (keys, soft = []) => CHAKRA_ORDER.forEach((k) => {
@@ -100,10 +121,10 @@ add({
 });
 
 /* ----- Part One ----- */
-add({ id: 'part-one', navTop: 'one', navTarget: 'one', html: <PartDivider p={parts.one} />, scene: () => ({ cam: { ...FULL, cy: -1400 }, show: [] }) });
+add({ id: 'part-one', navTop: 'one', navTarget: 'one', title: parts.one.title, html: <PartDivider p={parts.one} />, scene: () => ({ cam: { ...FULL, cy: -1400 }, show: [] }) });
 
 const groupStep = (k) => add({
-  id: `group-${k}`, navTop: 'one', navSub: k, navTarget: k,
+  id: `group-${k}`, navTop: 'one', navSub: k, navTarget: k, title: groups[k].name, color: GROUP_COLORS[k][0],
   html: (
     <div className="group-div">
       <div className="anim"><div className="peek"><GroupSymbol kind={k} size={220} /></div></div>
@@ -121,7 +142,7 @@ const chapterBase = (id) => {
   const ch = chapters[id], color = CHAPTER_COLORS[id];
   return { id, navTop: 'one', navSub: ch.group, region: ch.region, color, title: ch.title, crumbs: [parts.one.short, groups[ch.group].name, ch.title] };
 };
-const closer = (id, scene, extra = {}) => add({ id: `${id}-close`, navTop: 'one', navSub: chapters[id].group, region: null, html: <Closer text={chapters[id].closer} />, scene, ...extra });
+const closer = (id, scene, extra = {}) => add({ id: `${id}-close`, navTop: 'one', navSub: chapters[id].group, region: null, color: CHAPTER_COLORS[id], title: `${chapters[id].title}: in short`, html: <Closer text={chapters[id].closer} />, scene, ...extra });
 
 /* ----- Chakras ----- */
 groupStep('centers');
@@ -276,14 +297,15 @@ groupStep('flows');
       const wipe = '#kundalini .sush-wipe', top = C.crown - 20, full = C.root - C.crown + 60;
       tl.to('#kundalini .ch-sush', { opacity: 1, duration: 0.01 }, 0);
       tl.to(wipe, { attr: { y: sush ? top : C.root + 40, height: sush ? full : 0 }, duration: sush && prev < 2 ? 2.2 : 0.6, ease: 'power2.inOut' }, 0.4);
-      tl.to('#kundalini .ida', { strokeDashoffset: ida ? 0 : 1, duration: ida && prev < 3 ? 2.6 : 0.6, ease: 'sine.inOut' }, 0.5);
-      tl.to('#kundalini .pin', { strokeDashoffset: pin ? 0 : 1, duration: pin && prev < 4 ? 2.6 : 0.6, ease: 'sine.inOut' }, 0.5);
+      // Ida and Pingala snake up the back slowly, from the root to the brow
+      tl.to(k, { idaP: ida ? 1 : 0, duration: ida && prev < 3 ? 3.6 : 0.7, ease: 'power1.inOut' }, 0.5);
+      tl.to(k, { pinP: pin ? 1 : 0, duration: pin && prev < 4 ? 3.6 : 0.7, ease: 'power1.inOut' }, 0.5);
       $('#kundalini .ida')?.classList.toggle('glow', i === 3); $('#kundalini .pin')?.classList.toggle('glow', i === 4); $('#kundalini .ch-sush')?.classList.toggle('glow', i === 2);
     },
   });
   closer('kundalini', () => ({ cam: { cx: 500, cy: 470, h: 1100 }, show: ['fig-back', 'kundalini'] }), {
     loops: ['snake'],
-    fx: (i, tl) => { const k = kc(); tl.to(k, { p: 1, awake: 1, duration: 1 }, 0); tl.to('#kundalini .sush-wipe', { attr: { y: C.crown - 20, height: C.root - C.crown + 60 }, duration: 0.8 }, 0); tl.to('#kundalini .ida, #kundalini .pin', { strokeDashoffset: 0, duration: 0.8 }, 0); },
+    fx: (i, tl) => { const k = kc(); tl.to(k, { p: 1, awake: 1, duration: 1 }, 0); tl.to('#kundalini .sush-wipe', { attr: { y: C.crown - 20, height: C.root - C.crown + 60 }, duration: 0.8 }, 0); tl.to(k, { idaP: 1, pinP: 1, duration: 0.8 }, 0); },
   });
 }
 
@@ -355,7 +377,12 @@ groupStep('fields');
       </>
     ),
     scene: (i) => ({ cam: { cx: 500, cy: 760, h: i === 1 || i === 2 ? 2600 : 2100 }, camM: { h: 2900 }, show: ['fig-front', 'merkaba'] }),
-    fx: (i, tl) => { face('calm'); const m = mk(); if (m) tl.to(m, { ...states[i], duration: 1.6, ease: 'power2.inOut' }, 0.2); },
+    fx: (i, tl) => {
+      face('calm'); const m = mk(); if (m) tl.to(m, { ...states[i], duration: 1.6, ease: 'power2.inOut' }, 0.2);
+      const split = i === 1 || i === 2;
+      tl.to('#fig-front, #faces', { opacity: split ? 0.08 : 1, scale: split ? 0.9 : 1, svgOrigin: '500 772', duration: 1.2, ease: 'power2.inOut' }, 0.1);
+    },
+    leave: () => gsap.to('#fig-front, #faces', { opacity: 1, scale: 1, svgOrigin: '500 772', duration: 0.6 }),
   });
   closer('merkaba', () => ({ cam: { cx: 500, cy: 760, h: 2100 }, show: ['fig-front', 'merkaba'] }), { loops: ['merkaba'], fx: (i, tl) => { const m = mk(); if (m) tl.to(m, { ...states[4], spin: 1.6, duration: 1.4 }, 0); } });
 }
@@ -363,9 +390,9 @@ groupStep('fields');
 /* ----- Part Two ----- */
 const p2 = (sub) => ({ navTop: 'two', navSub: sub, color: COLORS.frequency });
 add({
-  id: 'part-two', navTop: 'two', navTarget: 'two', html: <PartDivider p={parts.two} />,
+  id: 'part-two', navTop: 'two', navTarget: 'two', title: parts.two.title, html: <PartDivider p={parts.two} />,
   // mostly empty: just the top of the head peeking in from the bottom, a moment later
-  scene: () => ({ cam: { cx: 500, cy: 74 - 0.43 * 1000, h: 1000 }, camM: { cy: 74 - 0.43 * 1000, h: 1000, ay: 0.5 }, show: ['fig-front'], camAt: 0 }),
+  scene: () => ({ cam: { cx: 500, cy: 74 - 0.29 * 700, h: 700 }, camM: { cy: 74 - 0.3 * 800, h: 800, ay: 0.5 }, show: ['fig-front'], camAt: 0 }),
   fx: (i, tl) => { face('open'); gsap.set('#L-fig-front', { autoAlpha: 0 }); tl.to('#L-fig-front', { autoAlpha: 1, duration: 0.8 }, 1.1); },
 });
 {
@@ -374,7 +401,7 @@ add({
     id: 'think', ...p2('think'), navTarget: 'think', title: s.title, slides: 3, slideLabels: ['Overview', s.neg[0], s.pos[0]],
     html: (
       <>
-        <Head crumbs={crumbs} color={color} title={s.title} lead={s.lead} />
+        <Head crumbs={crumbs} color={color} title={s.title} lead={s.lead} group="think" />
         {[[s.neg, -2, 'l', '1'], [s.pos, 2, 'r', '2']].map(([[t, x, list], mood, side, sl]) => (
           <Card key={sl} slide={sl} side={side} top={side === 'r' ? 'hi' : 'lo'} wide color={mood < 0 ? '#FF6B5E' : COLORS.practice} title={t} className="big-title">
             <p>{nw(x)}</p>
@@ -386,12 +413,11 @@ add({
     scene: (i) => (i === 0 ? { cam: { cx: 500, cy: 330, h: 760, ay: 0.56 }, show: ['fig-front', 'brain'] }
       : { cam: { cx: 500, cy: 230, h: 900, ax: i === 1 ? 0.64 : 0.36 }, camAt: 0.9, camDur: 1.2, show: ['fig-front', 'brain', 'thoughts'] }),
     fx: (i, tl, prev, { d }) => {
-      if (i === 0) { face('open', tl); return; }
+      if (i === 0) { face('open', tl); $('#L-brain .brain')?.classList.remove('neg', 'pos'); return; }
       if (prev === 0) tl.to(director.cam, { cx: 500, cy: 142, h: 230, ax: 0.5, ay: 0.5, duration: 0.9 * d, ease: 'power2.in', onUpdate: applyCam }, 0);
       face(i === 1 ? 'tense' : 'smile', tl, 0.8);
       tl.to('#L-thoughts .tw-neg', { opacity: i === 1 ? 1 : 0, duration: 0.6 }, 0.8); tl.to('#L-thoughts .tw-pos', { opacity: i === 2 ? 1 : 0, duration: 0.6 }, 0.8);
-      tl.to('#L-brain .brain', { '--brain': i === 1 ? '#FF6B5E' : COLORS.practice, duration: 0.6 }, 0.8);
-      $('#L-brain .brain')?.classList.toggle('neg', i === 1);
+      tl.call(() => { $('#L-brain .brain')?.classList.toggle('neg', i === 1); $('#L-brain .brain')?.classList.toggle('pos', i === 2); }, null, 0.8);
     },
   });
 }
@@ -402,77 +428,77 @@ add({
     id: 'say', ...p2('say'), navTarget: 'say', title: s.title, slides: 5, slideLabels: ['Overview', s.everyday[0], s.neg[0], s.pos[0], s.tryit[0]], loops: ['profile'],
     html: (
       <>
-        <Head crumbs={crumbs} color={color} title={s.title} lead={s.lead} />
+        <Head crumbs={crumbs} color={color} title={s.title} lead={s.lead} group="say" />
         <Card slide="1" side="r" top="hi" wide color={color} title={s.everyday[0]} className="big-title"><p>{nw(s.everyday[1])}</p><Wave mood={0} w={300} h={50} /></Card>
         <Card slide="2" side="r" top="hi" wide color="#FF6B5E" kicker="“I always mess everything up.”" title={s.neg[0]} className="big-title"><p>{nw(s.neg[1])}</p><Wave mood={-2} w={300} h={50} /></Card>
         <Card slide="3" side="r" top="hi" wide color={COLORS.practice} kicker="“I’m learning, and that’s okay.”" title={s.pos[0]} className="big-title"><p>{nw(s.pos[1])}</p><Wave mood={2} w={300} h={50} /></Card>
         <Card slide="4" side="r" top="hi" color={color} title={s.tryit[0]} className="big-title">
           <p>{nw(s.tryit[1])}</p>
-          <div className="spectrum" role="radiogroup" aria-label="Self-talk phrases">
-            {s.spectrum.map(([q, m]) => (
-              <button key={q} type="button" role="radio" aria-checked={m === 1} className={`spec ${m < 0 ? 'neg' : 'pos'} ${m === 1 ? 'on' : ''}`} style={{ '--m': m }}
-                onClick={(e) => { profileCtl.mood = m; e.currentTarget.parentElement.querySelectorAll('.spec').forEach((b2) => { b2.classList.toggle('on', b2 === e.currentTarget); b2.setAttribute('aria-checked', b2 === e.currentTarget); }); }}>
-                <span className="meter" aria-hidden="true" />“{q}”
-              </button>
-            ))}
-          </div>
-          <div className="spec-scale" aria-hidden="true"><span>Harsh</span><span>Kind</span></div>
+          <SayTry list={s.spectrum} />
         </Card>
       </>
     ),
     scene: (i) => (i === 0 ? { cam: { cx: 540, cy: 300, h: 980, ax: 0.62, ay: 0.56 }, camM: { ax: 0.5, h: 1100 }, show: ['profile'] } : { cam: { cx: 560, cy: 300, h: 1060, ax: 0.36, ay: 0.58 }, camM: { ax: 0.5, h: 1200, ay: 0.3 }, camDur: 1.8, show: ['profile'] }),
     fx: (i, tl, prev, { d }) => {
       gsap.to(profileCtl, { mood: moods[i], duration: 0.8 });
-      if (i === 4) $$('.spec').forEach((b2) => b2.classList.toggle('on', +b2.style.getPropertyValue('--m') === 1));
+      if (i === 4) sayTry.reset?.();
     },
   });
 }
 {
   const s = shapes.surround, color = COLORS.frequency, crumbs = [parts.two.short, 'Surroundings'];
   const Y = 2000;
-  const cams = [{ cx: 500, cy: 520 + Y, h: 1150 }, { cx: 340, cy: 600 + Y, h: 700, ax: 0.62 }, { cx: 740, cy: 470 + Y, h: 720, ax: 0.38 }, { cx: 520, cy: 470 + Y, h: 1000, ax: 0.62 }];
+  const cams = [{ cx: 500, cy: 520 + Y, h: 1150 }, { cx: 330, cy: 580 + Y, h: 700, ax: 0.36 }, { cx: 740, cy: 450 + Y, h: 720, ax: 0.62 }, { cx: 420, cy: 470 + Y, h: 1000, ax: 0.38 }];
   add({
     id: 'surround', ...p2('surround'), navTarget: 'surround', title: s.title, slides: 4, slideLabels: ['Overview', s.clutter[0], s.people[0], s.calm[0]],
     html: (
       <>
-        <Head crumbs={crumbs} color={color} title={s.title} lead={s.lead} />
-        <Card slide="1" side="l" top="lo" color="#FFAA3D" title={s.clutter[0]} className="big-title"><p>{nw(s.clutter[1])}</p><Wave mood={-1} w={300} h={44} /></Card>
-        <Card slide="2" side="r" top="lo" color="#FF6B5E" title={s.people[0]} className="big-title"><p>{nw(s.people[1])}</p><Wave mood={-2} w={300} h={44} /></Card>
-        <Card slide="3" side="l" top="lo" color={COLORS.practice} title={s.calm[0]} className="big-title"><p>{nw(s.calm[1])}</p><Wave mood={2} w={300} h={44} /></Card>
+        <Head crumbs={crumbs} color={color} title={s.title} lead={s.lead} group="surround" />
+        <Card slide="1" side="r" top="mid" color="#FFAA3D" title={s.clutter[0]} className="big-title"><p>{nw(s.clutter[1])}</p><Wave mood={-1} w={300} h={44} /></Card>
+        <Card slide="2" side="l" top="mid" color="#FF6B5E" title={s.people[0]} className="big-title"><p>{nw(s.people[1])}</p><Wave mood={-2} w={300} h={44} /></Card>
+        <Card slide="3" side="r" top="mid" color={COLORS.practice} title={s.calm[0]} className="big-title"><p>{nw(s.calm[1])}</p><Wave mood={2} w={300} h={44} /></Card>
       </>
     ),
     scene: (i) => ({ cam: cams[i], camM: { ...cams[i], ax: 0.5, h: cams[i].h * 1.3 }, show: ['room'] }),
     fx: (i, tl, prev, { d }) => {
       if (prev === -1 && i === 0) tl.fromTo(director.cam, { h: 1700 }, { h: 1150, duration: 2 * d, ease: 'power2.out', onUpdate: applyCam }, 0.1);
-      const calm = i === 3;
+      const calm = i === 3, fist = i === 2;
       tl.to('#L-room .clutter', { autoAlpha: calm ? 0 : 1, duration: 0.8 }, 0.3);
-      tl.to('#L-room .tense', { autoAlpha: calm ? 0 : 1, duration: 0.8 }, 0.3);
-      tl.to('#L-room .calm', { autoAlpha: calm ? 1 : 0, duration: 1 }, 0.6);
-      tl.to('#L-room .door-open', { autoAlpha: calm ? 0 : 1, duration: 0.6 }, 0.3); tl.to('#L-room .door-shut', { opacity: calm ? 1 : 0, duration: 0.6 }, 0.5);
-      $('#L-room .angry-lean')?.classList.toggle('shake', i === 2);
+      tl.to('#L-room .tense, #L-room .angry', { autoAlpha: calm ? 0 : 1, duration: 0.7 }, 0.2);
+      tl.to('#L-room .door-open', { autoAlpha: calm ? 0 : 1, duration: 0.5 }, calm ? 0.7 : 0.1);
+      tl.to('#L-room .door-shut', { opacity: calm ? 1 : 0, duration: 0.5 }, calm ? 0.8 : 0);
+      tl.to('#L-room .calm, #L-room .calm-view', { autoAlpha: calm ? 1 : 0, duration: 1 }, calm ? 1 : 0);
+      // tense company: the fist comes up and shakes
+      tl.to('#L-room .angry-up', { opacity: fist ? 1 : 0, duration: 0.25 }, 0.6); tl.to('#L-room .angry-down', { opacity: fist ? 0 : 1, duration: 0.25 }, 0.6);
+      $('#L-room .angry-up')?.classList.toggle('shake', fist);
     },
   });
 }
 
 /* ----- Part Three ----- */
 const p3 = (sub) => ({ navTop: 'three', navSub: sub, color: COLORS.practice });
-add({ id: 'part-three', navTop: 'three', navTarget: 'three', html: <PartDivider p={parts.three} />, scene: () => ({ cam: { ...FULL, cy: -1400 }, show: [] }) });
+add({ id: 'part-three', navTop: 'three', navTarget: 'three', title: parts.three.title, html: <PartDivider p={parts.three} />, scene: () => ({ cam: { ...FULL, cy: -1400 }, show: [] }) });
 export const mindCtl = { focus: 'spine', breathing: null, auto: true };
 {
   const m = practice.mindfulness, color = COLORS.practice, crumbs = [parts.three.short, 'Mindfulness'];
   const setFocus = (f) => { mindCtl.focus = f; const g = $('#L-meditate'); if (g) g.dataset.focus = f; $$('.focus-btn').forEach((x) => x.classList.toggle('on', x.dataset.f === f)); };
-  const breathe = (inhale) => {
-    gsap.to('#L-fig-seated', { scale: inhale ? 1.035 : 1, svgOrigin: '500 1010', duration: inhale ? 4 : 5, ease: 'sine.inOut', overwrite: 'auto' });
-    gsap.to('#L-breath .bring', { attr: { rx: (k) => (inhale ? 300 + k * 110 : 220 + k * 90), ry: (k) => (inhale ? 340 + k * 120 : 260 + k * 100) }, duration: inhale ? 4 : 5, ease: 'sine.inOut', overwrite: 'auto' });
+  // Breathing: the whole seated figure grows noticeably on the inhale and settles on the exhale.
+  const breathe = (inhale, withSound = false) => {
+    const dur = director.reduce ? 0.01 : inhale ? 3 : 3.6;
+    gsap.to('#L-fig-seated', { scale: inhale ? 1.13 : 1, svgOrigin: '500 1150', duration: dur, ease: 'sine.inOut', overwrite: 'auto' });
+    gsap.to('#L-breath .bring', { attr: { rx: (k) => (inhale ? 330 + k * 120 : 210 + k * 85), ry: (k) => (inhale ? 380 + k * 130 : 250 + k * 95) }, strokeOpacity: inhale ? 0.8 : 0.4, duration: dur, ease: 'sine.inOut', overwrite: 'auto' });
     $$('.breath-lbl').forEach((x) => x.classList.toggle('on', x.dataset.b === (inhale ? 'in' : 'out')));
+    if (withSound) sound.breath(inhale);
   };
+  // a slow, quiet idle breath so the figure is never frozen
+  const idle = (on) => { gsap.killTweensOf('#fig-seated'); if (on && !director.reduce) gsap.fromTo('#fig-seated', { scale: 1 }, { scale: 1.018, y: -4, svgOrigin: '500 1150', duration: 2.8, yoyo: true, repeat: -1, ease: 'sine.inOut' }); else gsap.set('#fig-seated', { scale: 1, y: 0 }); };
   let autoT;
-  const autoBreath = (on) => { clearInterval(autoT); if (!on) return; let k = true; breathe(k); autoT = setInterval(() => { if (mindCtl.auto) { k = !k; breathe(k); } }, 4500); };
+  const autoBreath = (on) => { clearInterval(autoT); if (!on) return; let k = true; breathe(k); autoT = setInterval(() => { if (mindCtl.auto) { k = !k; breathe(k); } }, 3800); };
   add({
     id: 'mindfulness', ...p3('mindfulness'), navTarget: 'mindfulness', title: m.title, slides: 3, slideLabels: ['Overview', m.meditation[0], m.breath[0]],
     html: (
       <>
-        <Head crumbs={crumbs} color={color} title={m.title} lead={m.lead} />
+        <Head crumbs={crumbs} color={color} title={m.title} lead={m.lead} group="mindfulness" />
         <Card slide="1" side="r" top="mid" color={color} title={m.meditation[0]} className="big-title">
           <p>{nw(m.meditation[1])}</p>
           <div className="focus-btns">{m.meditation[2].map(([k, l]) => <button key={k} type="button" data-f={k} className={`focus-btn ${k === 'spine' ? 'on' : ''}`} onClick={() => { mindCtl.auto = false; setFocus(k); }}>{l}</button>)}</div>
@@ -480,8 +506,8 @@ export const mindCtl = { focus: 'spine', breathing: null, auto: true };
         <Card slide="2" side="r" top="mid" color={color} title={m.breath[0]} className="big-title">
           <p>{nw(m.breath[1])}</p>
           <button type="button" className="breath-btn"
-            onPointerDown={() => { mindCtl.auto = false; breathe(true); }} onPointerUp={() => breathe(false)} onPointerLeave={(e) => e.buttons && breathe(false)}
-            onKeyDown={(e) => { if ((e.key === ' ' || e.key === 'Enter') && !e.repeat) { e.preventDefault(); mindCtl.auto = false; breathe(true); } }} onKeyUp={(e) => (e.key === ' ' || e.key === 'Enter') && breathe(false)}>
+            onPointerDown={(e) => { e.currentTarget.classList.add('held'); mindCtl.auto = false; breathe(true, true); }} onPointerUp={(e) => { e.currentTarget.classList.remove('held'); breathe(false, true); }} onPointerLeave={(e) => { if (e.buttons) { e.currentTarget.classList.remove('held'); breathe(false, true); } }}
+            onKeyDown={(e) => { if ((e.key === ' ' || e.key === 'Enter') && !e.repeat) { e.preventDefault(); mindCtl.auto = false; breathe(true, true); } }} onKeyUp={(e) => (e.key === ' ' || e.key === 'Enter') && breathe(false, true)}>
             Hold to breathe in
           </button>
         </Card>
@@ -489,49 +515,54 @@ export const mindCtl = { focus: 'spine', breathing: null, auto: true };
         <p className="breath-lbl r anim" data-slide="2" data-b="out">Breathe out</p>
       </>
     ),
-    scene: (i) => ({ cam: { cx: 500, cy: 600, h: 1500, ax: i === 0 ? 0.56 : i === 2 ? 0.34 : 0.42, ay: 0.6 }, camM: { ax: 0.5, h: 1500 }, show: ['fig-seated', ...(i === 1 ? ['meditate'] : []), ...(i === 2 ? ['breath'] : [])] }),
+    scene: (i) => ({ cam: { cx: 500, cy: 690, h: i === 0 ? 1450 : i === 2 ? 1800 : 1500, ax: i === 0 ? 0.5 : 0.34, ay: i === 2 ? 0.54 : 0.47 }, camM: { ax: 0.5, h: i === 2 ? 2200 : 1700, ay: i === 2 ? 0.42 : 0.4 }, show: ['fig-seated', ...(i === 1 ? ['meditate'] : []), ...(i === 2 ? ['breath'] : [])] }),
     fx: (i) => {
-      clearInterval(mindCtl.cycle); autoBreath(false);
+      clearInterval(mindCtl.cycle); autoBreath(false); idle(i !== 2);
       if (i === 1) { setFocus(mindCtl.focus); mindCtl.cycle = setInterval(() => { if (!mindCtl.auto) return; const o = ['spine', 'center', 'mantra']; setFocus(o[(o.indexOf(mindCtl.focus) + 1) % 3]); }, 5000); }
       if (i === 2) { mindCtl.auto = true; autoBreath(true); }
       if (i !== 2) breathe(false);
     },
-    leave: () => { clearInterval(mindCtl.cycle); autoBreath(false); breathe(false); },
+    leave: () => { clearInterval(mindCtl.cycle); autoBreath(false); breathe(false); idle(false); },
   });
 }
-export const moveCtl = { t: 0, tl: null };
+export const moveCtl = { t: 0, tl: null, cur: 'stand' };
 {
   const mv = practice.movement, color = COLORS.practice, crumbs = [parts.three.short, 'Movement'];
   const order = ['stand', ...mv.poses.map((p) => p[0])];
-  const setT = () => {
-    const t = moveCtl.t, k = Math.floor(t) % order.length, u = t - Math.floor(t), a = POSES[order[k]], b2 = POSES[order[(k + 1) % order.length]];
-    const e = u < 0.5 ? 0 : (1 - Math.cos((u - 0.5) * 2 * Math.PI)) / 2; // hold, then ease into the next pose
-    stageApi.moveRig.current?.set(lerpPose(a, b2, e));
+  // Flow between Zing's pose drawings: the old pose sinks and fades while the new one rises into place.
+  const showPose = (k, dur = 1.3) => {
+    if (k === moveCtl.cur) return;
+    const out = `#fig-move .mp-${moveCtl.cur}`, inn = `#fig-move .mp-${k}`;
+    gsap.to(out, { opacity: 0, y: 14, duration: dur * 0.7, ease: 'sine.in', overwrite: 'auto' });
+    gsap.fromTo(inn, { opacity: 0, y: -10 }, { opacity: 1, y: 0, duration: dur, delay: dur * 0.25, ease: 'sine.out', overwrite: 'auto' });
+    moveCtl.cur = k;
   };
   add({
     id: 'movement', ...p3('movement'), navTarget: 'movement', title: mv.title, slides: 4, slideLabels: ['Overview', ...mv.poses.map((p) => p[1])],
     html: (
       <>
-        <Head crumbs={crumbs} color={color} title={mv.title} lead={mv.lead} />
+        <Head crumbs={crumbs} color={color} title={mv.title} lead={mv.lead} group="movement" />
         {mv.poses.map(([k, practiceName, pose, text, origin, col], n) => (
           <Card key={k} slide={String(n + 1)} side="r" top="mid" wide color={col} kicker={`${origin} · Pose shown: ${pose}`} title={practiceName} className="big-title"><p>{nw(text)}</p></Card>
         ))}
       </>
     ),
-    scene: (i) => ({ cam: { cx: 500, cy: 720, h: 1800, ax: i === 0 ? 0.5 : 0.4 }, camM: { ax: 0.5, h: 2000 }, show: ['fig-move', 'ribbons'] }),
+    scene: (i) => ({ cam: { cx: 500, cy: 740, h: i === 0 ? 1950 : 2300, ax: i === 0 ? 0.52 : 0.4, ay: i === 0 ? 0.52 : 0.56 }, camM: { ax: 0.5, h: 2100 }, show: ['fig-move', 'ribbons'] }),
     fx: (i) => {
-      moveCtl.tl?.kill();
-      if (i === 0) { moveCtl.tl = gsap.to(moveCtl, { t: '+=4', duration: 14, ease: 'none', repeat: -1, onUpdate: setT }); }
-      else { const target = i; const cur = moveCtl.t % 4; moveCtl.t = cur; moveCtl.tl = gsap.to(moveCtl, { t: target + (target < cur ? 4 : 0), duration: 1.6, ease: 'power2.inOut', onUpdate: setT }); }
+      clearInterval(moveCtl.tl);
+      // a slow, steady breath in whichever pose is showing
+      gsap.to('#fig-move', { scale: 1.012, svgOrigin: '500 1470', duration: 2.6, yoyo: true, repeat: -1, ease: 'sine.inOut', overwrite: 'auto' });
+      if (i === 0) { let n = order.indexOf(moveCtl.cur); moveCtl.tl = setInterval(() => { n = (n + 1) % order.length; showPose(order[n]); }, 3600); }
+      else showPose(order[i]);
     },
-    leave: () => moveCtl.tl?.kill(),
+    leave: () => { clearInterval(moveCtl.tl); gsap.killTweensOf('#fig-move'); },
   });
 }
 {
   const s = practice.sound, color = COLORS.practice, crumbs = [parts.three.short, 'Sound'];
   const strike = () => {
     sound.bowl();
-    gsap.fromTo('#L-mallet, #L-bowl .mallet', { rotation: 0 }, { rotation: -14, svgOrigin: '660 1010', yoyo: true, repeat: 1, duration: 0.12 });
+    gsap.fromTo('#L-bowl .mallet', { rotation: 0 }, { rotation: -14, svgOrigin: '730 1000', yoyo: true, repeat: 1, duration: 0.12 });
     const ws = $$('#L-bowl .bw');
     ws.forEach((w, k) => gsap.fromTo(w, { attr: { rx: 80, ry: 20 }, opacity: 0.9 }, { attr: { rx: 520 + k * 60, ry: 300 + k * 50 }, opacity: 0, duration: 3.2, delay: k * 0.45, ease: 'power1.out' }));
     gsap.to('#L-breath', { autoAlpha: 1, duration: 0.6 });
@@ -543,7 +574,7 @@ export const moveCtl = { t: 0, tl: null };
     id: 'sound', ...p3('sound'), navTarget: 'sound', region: s.region, title: s.title, slides: 3, slideLabels: ['Overview', s.frequency[0], s.study[0]],
     html: (
       <>
-        <Head crumbs={crumbs} color={color} title={s.title} lead={s.lead} />
+        <Head crumbs={crumbs} color={color} title={s.title} lead={s.lead} group="sound" />
         <button type="button" className="bowl-hint anim" data-slide="0 1 2" onClick={strike}>{s.hint} <span aria-hidden="true">◌</span></button>
         <Card slide="1" side="r" top="hi" wide color={color} title={s.frequency[0]} className="big-title">
           <p>{nw(s.frequency[1])}</p>

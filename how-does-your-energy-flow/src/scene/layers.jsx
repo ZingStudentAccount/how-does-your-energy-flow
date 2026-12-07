@@ -6,6 +6,7 @@ import { meridians, MERIDIAN_ORDER, MERIDIAN_COLORS } from '../lib/meridians.js'
 import { smooth } from '../lib/geom.js';
 import { COLORS } from '../content.js';
 
+import { Art, ART, ART_META } from './Art.jsx';
 export const CREAM = '#F4F1EA';
 export const CHAKRA_ORDER = ['root', 'sacral', 'solar', 'heart', 'throat', 'thirdEye', 'crown'];
 export const reduceMotion = () => typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -103,9 +104,9 @@ export function Kundalini({ pose = 'stand', pfx = '', on = false }) {
   useEffect(() => {
     const kp = spinePath(pose), c = lm(pose).chakras;
     const LEN = 520;
-    const ctl = (snakeCtl[pfx] ||= { p: on ? 1 : 0, awake: on ? 1 : 0, active: on, ch: on ? 1 : 0 });
-    const el = ref.current, body = el.querySelector('.sbody'), belly = el.querySelector('.sbelly'), head = el.querySelector('.shead'), tongue = el.querySelector('.stongue');
-    const ida = el.querySelector('.ida'), pin = el.querySelector('.pin');
+    const ctl = (snakeCtl[pfx] ||= { p: on ? 1 : 0, awake: on ? 1 : 0, active: on, ch: on ? 1 : 0, idaP: on ? 1 : 0, pinP: on ? 1 : 0 });
+    const el = ref.current, body = el.querySelector('.sbody'), scales = el.querySelector('.sbody-scales'), belly = el.querySelector('.sbelly'), head = el.querySelector('.shead'), tongue = el.querySelector('.stongue');
+    const ida = el.querySelector('.ida'), pin = el.querySelector('.pin'), idaTip = el.querySelector('.ida-tip'), pinTip = el.querySelector('.pin-tip');
     const at = (s) => {
       s = Math.max(0, Math.min(kp.total, s)); let i = 1; while (i < kp.cum.length - 1 && kp.cum[i] < s) i++;
       const t = (s - kp.cum[i - 1]) / (kp.cum[i] - kp.cum[i - 1] || 1), a = kp.pts[i - 1], b = kp.pts[i];
@@ -126,15 +127,34 @@ export function Kundalini({ pose = 'stand', pfx = '', on = false }) {
         L.push([px - Math.sin(ang) * w, py + Math.cos(ang) * w]); R.push([px + Math.sin(ang) * w, py - Math.cos(ang) * w]); C.push([px, py, ang]);
       }
       const f = (p) => p[0].toFixed(1) + ' ' + p[1].toFixed(1);
-      body.setAttribute('d', 'M' + [...L, ...R.reverse()].map(f).join(' L') + 'Z');
+      body.setAttribute('d', 'M' + [...L, ...R.reverse()].map(f).join(' L') + 'Z'); scales.setAttribute('d', body.getAttribute('d'));
       belly.setAttribute('d', 'M' + C.slice(4, -6).map(f).join(' L'));
       const [hx, hy, ha] = C[C.length - 1];
       head.setAttribute('transform', `translate(${hx.toFixed(1)} ${hy.toFixed(1)}) rotate(${(ha * 180 / Math.PI).toFixed(1)})`);
       tongue.setAttribute('opacity', ctl.awake > 0.5 && Math.sin(T * 4) > 0.55 ? 1 : 0);
       // Ida and Pingala: weave up the spine, crossing at each chakra, oscillating
+      // They grow up the back from the root, `prog` (0..1) = how far they have climbed.
       const ph = Math.sin(T * 1.3) * 0.16, amp = 46;
-      const ch = (sgn) => { let d = `M500 ${c.root}`; for (let i = 0; i < ys.length - 2; i++) { const y1 = ys[i + 1], m = (ys[i] + y1) / 2; d += ` Q${(500 + sgn * (i % 2 ? -1 : 1) * amp * (1 + ph * (i % 2 ? 1 : -1))).toFixed(1)} ${m.toFixed(1)} 500 ${y1}`; } return d + ` L500 ${c.thirdEye}`; };
-      ida.setAttribute('d', ch(-1)); pin.setAttribute('d', ch(1));
+      const ch = (sgn, prog) => {
+        if (prog <= 0.001) return '';
+        const pts = [[500, c.root]];
+        for (let i = 0; i < ys.length - 2; i++) {
+          const y0 = ys[i], y1 = ys[i + 1], m = (y0 + y1) / 2, qx = 500 + sgn * (i % 2 ? -1 : 1) * amp * (1 + ph * (i % 2 ? 1 : -1));
+          for (let k = 1; k <= 14; k++) { const u = k / 14, a = (1 - u) * (1 - u), b = 2 * u * (1 - u), cc = u * u; pts.push([a * 500 + b * qx + cc * 500, a * y0 + b * m + cc * y1]); }
+        }
+        pts.push([500, c.thirdEye]);
+        const cum = [0]; for (let i = 1; i < pts.length; i++) cum.push(cum[i - 1] + Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]));
+        const stop = cum[cum.length - 1] * Math.min(1, prog), out = [pts[0]];
+        for (let i = 1; i < pts.length; i++) {
+          if (cum[i] <= stop) { out.push(pts[i]); continue; }
+          const t = (stop - cum[i - 1]) / (cum[i] - cum[i - 1] || 1); out.push([pts[i - 1][0] + (pts[i][0] - pts[i - 1][0]) * t, pts[i - 1][1] + (pts[i][1] - pts[i - 1][1]) * t]); break;
+        }
+        return 'M' + out.map((q) => q[0].toFixed(1) + ' ' + q[1].toFixed(1)).join(' L');
+      };
+      ida.setAttribute('d', ch(-1, ctl.idaP)); pin.setAttribute('d', ch(1, ctl.pinP));
+      const tip = (el, d) => { const m = d.match(/([-\d.]+) ([-\d.]+)$/); if (m && d.length > 20) { el.setAttribute('cx', m[1]); el.setAttribute('cy', m[2]); el.setAttribute('opacity', 1); } else el.setAttribute('opacity', 0); };
+      tip(idaTip, ida.getAttribute('d')); tip(pinTip, pin.getAttribute('d'));
+      idaTip.setAttribute('r', ctl.idaP > 0.02 && ctl.idaP < 0.99 ? 9 : 0); pinTip.setAttribute('r', ctl.pinP > 0.02 && ctl.pinP < 0.99 ? 9 : 0);
     };
     ctl.draw = draw; draw(0);
     return loop.add((t) => { if (ctl.active) draw(t); });
@@ -146,22 +166,25 @@ export function Kundalini({ pose = 'stand', pfx = '', on = false }) {
         <linearGradient id={`${pfx}snakeG`} x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="#7FF0A8" /><stop offset="0.5" stopColor="#2FB866" /><stop offset="1" stopColor="#14713F" /></linearGradient>
         <clipPath id={`${pfx}sushClip`}><rect className="sush-wipe" x="440" y={c.crown - 20} width="120" height={c.root - c.crown + 60} /></clipPath>
         <Feather id={`${pfx}sushG`} color="#FFFFFF" inner={0.5} />
+        <pattern id={`${pfx}scalePat`} patternUnits="userSpaceOnUse" width={ART_META.scales.tile[0]} height={ART_META.scales.tile[1]}>
+          <path d={ART.scales.line.d} transform={`matrix(${ART.scales.line.m.join(' ')})`} fill="#062A17" />
+        </pattern>
       </defs>
       <g className="ch-sush" clipPath={`url(#${pfx}sushClip)`} opacity={on ? 1 : 0}>
         <line x1="500" y1={c.root + 20} x2="500" y2={c.crown} stroke="#FFFFFF" strokeOpacity="0.18" strokeWidth="18" strokeLinecap="round" />
         <line x1="500" y1={c.root + 20} x2="500" y2={c.crown} stroke={CREAM} strokeWidth="4" strokeLinecap="round" />
       </g>
-      <path className="ida" stroke="#C9D7FF" strokeWidth="3.4" fill="none" pathLength="1" strokeDasharray="1" strokeDashoffset={on ? 0 : 1} />
-      <path className="pin" stroke="#FFB45E" strokeWidth="3.4" fill="none" pathLength="1" strokeDasharray="1" strokeDashoffset={on ? 0 : 1} />
+      <path className="ida" stroke="#C9D7FF" strokeWidth="4.6" style={{ filter: 'drop-shadow(0 0 6px #C9D7FF)' }} fill="none" strokeLinecap="round" strokeLinejoin="round" />
+      <path className="pin" stroke="#FFB45E" strokeWidth="4.6" style={{ filter: 'drop-shadow(0 0 6px #FFB45E)' }} fill="none" strokeLinecap="round" strokeLinejoin="round" />
+      <circle className="ida-tip" r="0" fill="#C9D7FF" style={{ filter: 'drop-shadow(0 0 8px #C9D7FF)' }} />
+      <circle className="pin-tip" r="0" fill="#FFB45E" style={{ filter: 'drop-shadow(0 0 8px #FFB45E)' }} />
       <g className="snake" opacity={on ? 1 : 0}>
         <path className="sbody" fill={`url(#${pfx}snakeG)`} stroke="#062A17" strokeWidth="1.6" />
+        <path className="sbody-scales" fill={`url(#${pfx}scalePat)`} opacity="0.45" />
         <path className="sbelly" fill="none" stroke="#D8FFE4" strokeOpacity="0.6" strokeWidth="2.2" strokeDasharray="2 7" strokeLinecap="round" />
         <g className="shead">
-          <path d="M-6 -11 Q10 -15 24 -5 Q30 0 24 5 Q10 15 -6 11 Q-12 0 -6 -11 Z" fill="#3DCB7E" stroke="#062A17" strokeWidth="1.6" />
-          <path d="M2 -7 Q12 -9 20 -3 M2 7 Q12 9 20 3" stroke="#0E5A31" strokeWidth="1.4" fill="none" />
-          <circle cx="13" cy="-6" r="2.6" fill="#FFE066" /><circle cx="13" cy="6" r="2.6" fill="#FFE066" />
-          <circle cx="13.6" cy="-6" r="1.1" fill="#062A17" /><circle cx="13.6" cy="6" r="1.1" fill="#062A17" />
-          <path className="stongue" d="M28 0 L38 0 L43 -4 M38 0 L43 4" stroke="#FF6B5E" strokeWidth="1.8" fill="none" strokeLinecap="round" />
+          <Art k="snakeHead" fill="#3DCB7E" line="#062A17" glow={false} />
+          <path className="stongue" d="M0 0" fill="none" />
         </g>
       </g>
     </g>
@@ -204,7 +227,7 @@ export function Tree({ pose = 'stand', pfx = '', onPick, onHover }) {
 export const auraCtl = {};
 export function Aura({ pose = 'stand', pfx = '' }) {
   const seated = pose === 'seated';
-  const a = seated ? { cx: 500, cy: 880, rx: 560, ry: 620 } : { cx: 500, cy: 770, rx: 470, ry: 840 };
+  const a = seated ? { cx: 500, cy: 700, rx: 560, ry: 600 } : { cx: 500, cy: 770, rx: 470, ry: 840 };
   const ring = [COLORS.crown, COLORS.thirdEye, COLORS.throat, COLORS.heart, COLORS.solar, COLORS.sacral, COLORS.root];
   return (
     <g id={`${pfx}aura`} className="aura">
@@ -235,7 +258,7 @@ export function Aura({ pose = 'stand', pfx = '' }) {
 export const torusCtl = {};
 export function torusGeometry(pose = 'stand') {
   const seated = pose === 'seated';
-  const cx = 500, cy = seated ? 860 : 770, R = seated ? 230 : 330, r = seated ? 520 : 780, tilt = 0.16;
+  const cx = 500, cy = seated ? 680 : 770, R = seated ? 210 : 330, r = seated ? 470 : 780, tilt = 0.16;
   const proj = (X, Y, th) => { const x = X * Math.cos(th), z = X * Math.sin(th); return [cx + x, cy - (Y * Math.cos(tilt) - z * Math.sin(tilt)), z]; };
   const meridian = (th) => { const pts = []; for (let i = 0; i <= 72; i++) { const ph = (i / 72) * Math.PI * 2; pts.push(proj(R + r * Math.cos(ph), r * Math.sin(ph), th)); } return pts; };
   const loops = Array.from({ length: 18 }, (_, k) => ({ d: smooth(meridian((k / 18) * Math.PI * 2)), th: (k / 18) * Math.PI * 2 }));
@@ -287,15 +310,15 @@ export function Merkaba({ pose = 'stand', pfx = '' }) {
   const ref = useRef();
   useEffect(() => {
     const seated = pose === 'seated';
-    const geo = seated ? { cx: 500, cy: 860, size: 1300 } : { cx: 500, cy: 760, size: 1760 };
+    const geo = seated ? { cx: 500, cy: 690, size: 1120 } : { cx: 500, cy: 772, size: 1760 };
     const ctl = (merkabaCtl[pfx] ||= { spin: 1, disc: 0, rotU: 0.35, rotD: -0.35, split: 0, upA: 1, dnA: 1, active: false });
     let last = performance.now();
     const el = ref.current, fU = el.querySelectorAll('.mk-up polygon'), fD = el.querySelectorAll('.mk-dn polygon'), eU = el.querySelectorAll('.mk-up line'), eD = el.querySelectorAll('.mk-dn line'), disc = el.querySelector('.disc');
     const gU = el.querySelector('.mk-up'), gD = el.querySelector('.mk-dn');
-    const reduce = reduceMotion(), rx = 0.2;
+    const reduce = reduceMotion(), rx = 0.07;
     const draw = (now) => {
       const dt = Math.min(0.05, (now - last) / 1000); last = now;
-      if (!reduce) { ctl.rotU += dt * 0.5 * ctl.spin; ctl.rotD -= dt * 0.5 * ctl.spin; }
+      if (!reduce) { ctl.rotU += dt * 0.75 * ctl.spin; ctl.rotD -= dt * 0.75 * ctl.spin; }
       const s = geo.size * 0.5;
       const pr = (ry, ox) => ([x, y, z]) => { const x1 = x * Math.cos(ry) + z * Math.sin(ry), z1 = -x * Math.sin(ry) + z * Math.cos(ry); const y1 = y * Math.cos(rx) - z1 * Math.sin(rx), z2 = y * Math.sin(rx) + z1 * Math.cos(rx); return [geo.cx + ox + x1 * s, geo.cy - y1 * s, z2]; };
       const put = (T, ry, ox, faces, edges) => {
@@ -304,10 +327,8 @@ export function Merkaba({ pose = 'stand', pfx = '' }) {
         EDGES.forEach(([a, b], i) => { const e = edges[i], z = (v[a][2] + v[b][2]) / 2; e.setAttribute('x1', v[a][0].toFixed(1)); e.setAttribute('y1', v[a][1].toFixed(1)); e.setAttribute('x2', v[b][0].toFixed(1)); e.setAttribute('y2', v[b][1].toFixed(1)); e.setAttribute('stroke-opacity', (0.35 + 0.65 * (z + 1) / 2).toFixed(2)); });
       };
       const off = ctl.split * geo.size * 0.42;
-      // re-centre: measure where the two prisms land this frame and nudge them onto the person's centre line
-      const xs = [...TUP.map(pr(ctl.rotU, -off)), ...TDN.map(pr(ctl.rotD, off))].map((v) => v[0]);
-      const shift = geo.cx - (Math.min(...xs) + Math.max(...xs)) / 2;
-      put(TUP, ctl.rotU, -off + shift, fU, eU); put(TDN, ctl.rotD, off + shift, fD, eD);
+      // both prisms spin around the person's own centre line (no re-centring wobble)
+      put(TUP, ctl.rotU, -off, fU, eU); put(TDN, ctl.rotD, off, fD, eD);
       gU.setAttribute('opacity', ctl.upA); gD.setAttribute('opacity', ctl.dnA);
       disc.setAttribute('rx', (geo.size * 0.78 * ctl.disc).toFixed(1)); disc.setAttribute('ry', (geo.size * 0.12 * ctl.disc).toFixed(1));
       disc.setAttribute('cx', geo.cx); disc.setAttribute('cy', geo.cy); disc.setAttribute('opacity', (0.6 * ctl.disc).toFixed(2));

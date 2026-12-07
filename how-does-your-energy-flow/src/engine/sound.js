@@ -19,7 +19,7 @@ async function ensure() {
   S.master = S.ctx.createGain(); S.master.gain.value = 0;
   S.analyser = S.ctx.createAnalyser(); S.analyser.fftSize = 256;
   S.master.connect(S.analyser); S.analyser.connect(S.ctx.destination);
-  [S.buffers.ambient, S.buffers.bowl] = await Promise.all([load('ambient'), load('bowl')]);
+  [S.buffers.ambient, S.buffers.bowl, S.buffers.inhale, S.buffers.exhale] = await Promise.all([load('ambient'), load('bowl'), load('inhale'), load('exhale')]);
 }
 
 function startAmbient() {
@@ -69,6 +69,31 @@ export const sound = {
         o.connect(g); g.connect(out); o.start(t); o.stop(t + dec + 0.1);
       });
     });
+  },
+  // Breathing sounds for "Hold to breathe in": a soft airy inhale while held, an exhale on release.
+  // Real recordings (/audio/inhale.mp3, /audio/exhale.mp3) are used if present. Plays only during the interaction.
+  async breath(inhale) {
+    await ensure(); if (!S.ctx) return;
+    if (S.ctx.state === 'suspended') await S.ctx.resume();
+    const c = S.ctx, t = c.currentTime;
+    if (S.breathNode) { const old = S.breathNode; old.g.gain.cancelScheduledValues(t); old.g.gain.setTargetAtTime(0, t, 0.08); setTimeout(() => { try { old.src.stop(); } catch {} }, 400); S.breathNode = null; }
+    const out = c.createGain(); out.connect(S.on ? S.master : S.analyser);
+    const g = c.createGain(); g.connect(out); out.gain.value = S.on ? 1.2 : 0.8;
+    const file = S.buffers[inhale ? 'inhale' : 'exhale'];
+    let src;
+    if (file) { src = c.createBufferSource(); src.buffer = file; src.connect(g); g.gain.value = 1; }
+    else {
+      // shaped noise: brighter and rising on the way in, darker and falling on the way out
+      const len = c.sampleRate * 5, buf = c.createBuffer(1, len, c.sampleRate), d = buf.getChannelData(0);
+      let b = 0; for (let i = 0; i < len; i++) { b = 0.97 * b + 0.03 * (Math.random() * 2 - 1); d[i] = b * 6; }
+      src = c.createBufferSource(); src.buffer = buf;
+      const f = c.createBiquadFilter(); f.type = 'bandpass'; f.Q.value = 0.7;
+      src.connect(f); f.connect(g);
+      if (inhale) { f.frequency.setValueAtTime(500, t); f.frequency.linearRampToValueAtTime(1500, t + 3); g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(0.32, t + 0.9); g.gain.linearRampToValueAtTime(0.22, t + 3.2); g.gain.linearRampToValueAtTime(0, t + 4.6); }
+      else { f.frequency.setValueAtTime(1100, t); f.frequency.linearRampToValueAtTime(380, t + 3.4); g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(0.34, t + 0.25); g.gain.linearRampToValueAtTime(0, t + 3.6); }
+    }
+    src.start(t); src.stop(t + 5);
+    S.breathNode = { src, g };
   },
   level() {
     if (!S.analyser || !S.ctx) return 0;
