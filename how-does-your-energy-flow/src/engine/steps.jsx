@@ -62,15 +62,31 @@ add({
   scene: () => ({ cam: { ...FULL, cy: -1400 }, show: [] }),
   fx: (i, tl, prev) => { if (prev === -1) tl.call(() => heroCtl.buzz(), null, 1.1); },
 });
+// One screen, timed: "Everything is energy" plays, then "Everything vibrates" takes over.
+// Coming back up from below, it plays in reverse (vibrates first, then energy).
+const ev = { t: null };
 add({
   id: 'energy', navTop: 'intro', navTarget: 'intro', loops: ['introEnergy'],
-  html: <div className="intro-row"><div className="intro-text anim"><p className="crumb">Intro</p><h2>{intro.energy.title}</h2><p className="lead">{nw(intro.energy.lead)}</p><p className="sub">{nw(intro.energy.sub)}</p></div><div className="anim"><EnergyForms /></div></div>,
+  html: (
+    <div className="intro-row ev">
+      <div className="anim ev-stack">
+        <div className="intro-text ev-a"><p className="crumb">Intro</p><h2>{intro.energy.title}</h2><p className="lead">{nw(intro.energy.lead)}</p><p className="sub">{nw(intro.energy.sub)}</p></div>
+        <div className="intro-text ev-b"><p className="crumb">Intro</p><h2>{intro.vibration.title}</h2><p className="lead">{nw(intro.vibration.lead)}</p><p className="sub">{nw(intro.vibration.sub)}</p></div>
+      </div>
+      <div className="anim ev-stack"><div className="ev-a"><EnergyForms /></div><div className="ev-b"><Vibration /></div></div>
+    </div>
+  ),
   scene: () => ({ cam: { ...FULL, cy: -1400 }, show: [] }),
-});
-add({
-  id: 'vibration', navTop: 'intro',
-  html: <div className="intro-row"><div className="intro-text anim"><p className="crumb">Intro</p><h2>{intro.vibration.title}</h2><p className="lead">{nw(intro.vibration.lead)}</p><p className="sub">{nw(intro.vibration.sub)}</p></div><div className="anim"><Vibration /></div></div>,
-  scene: () => ({ cam: { ...FULL, cy: -1400 }, show: [] }),
+  fx: (i, tl, prev, { dir, d }) => {
+    ev.t?.kill();
+    const sec = '.step[data-step="energy"]', A = `${sec} .ev-a`, B = `${sec} .ev-b`;
+    const [first, second] = dir < 0 ? [B, A] : [A, B];
+    gsap.set(first, { autoAlpha: 1, y: 0 }); gsap.set(second, { autoAlpha: 0, y: 30 });
+    ev.t = gsap.timeline({ delay: 5.2 * d })
+      .to(first, { autoAlpha: 0, y: -30, duration: 0.6 * d, stagger: 0.05 })
+      .to(second, { autoAlpha: 1, y: 0, duration: 0.8 * d, stagger: 0.08 }, '-=0.15');
+  },
+  leave: () => ev.t?.kill(),
 });
 add({
   id: 'life-force', navTop: 'intro',
@@ -93,7 +109,7 @@ const groupStep = (k) => add({
       <div className="anim"><div className="peek"><GroupSymbol kind={k} size={220} /></div></div>
       <p className="group-line anim">{groups[k].line}</p>
       <div className={`group-links anim n${groups[k].chapters.length}`}>
-        {groups[k].chapters.map((c) => <button key={c} type="button" className="group-link" style={{ '--c': CHAPTER_COLORS[c] }} onClick={() => goId(c)}>{chapters[c].title}<span aria-hidden="true">→</span></button>)}
+        {groups[k].chapters.map((c) => <button key={c} type="button" className="group-link" style={{ '--c': CHAPTER_COLORS[c] }} onClick={() => goId(c)}>{chapters[c].title}</button>)}
       </div>
     </div>
   ),
@@ -191,7 +207,7 @@ groupStep('centers');
           tl.call(() => hot(key, true), null, at); tl.call(() => hot(key, false), null, at + 1.1);
         });
       } else {
-        tl.fromTo('#L-tree .tpath', { strokeDashoffset: 1 }, { strokeDashoffset: 0, duration: 1.6, stagger: 0.04, ease: 'power1.inOut' }, 0.4);
+        tl.fromTo('#L-tree .tpath', { strokeDashoffset: 1 }, { strokeDashoffset: 0, duration: 2.1, stagger: 0.055, ease: 'power1.inOut' }, 0.4);
       }
     },
     leave: () => { stageApi.onSef = stageApi.onSefHover = null; $$('#L-tree .sef').forEach((s) => s.classList.remove('dim')); },
@@ -281,7 +297,7 @@ groupStep('fields');
     html: (
       <>
         <Head crumbs={b.crumbs} color={b.color} title={ch.title} lead={ch.lead} group="fields" />
-        <Card slide="0" side="r" top="mid" color={b.color} title={ch.explore[0]}><p>{nw(ch.explore[1])}</p><p className="hint">Move your cursor over the aura.</p></Card>
+        <Card slide="0" side="r" top="mid" color={b.color} title={ch.explore[0]}><p>{nw(ch.explore[1])}</p></Card>
         {ch.colors.map(([name, col, mean, link], n) => [
           <Card key={name} slide={String(n + 1)} side={n % 2 ? 'l' : 'r'} top={n % 2 ? 'lo' : 'hi'} color={col} kicker="Color meaning" title={name}><p>{nw(mean)}</p></Card>,
           <Card key={name + 'l'} slide={String(n + 1)} side={n % 2 ? 'r' : 'l'} top={n % 2 ? 'hi' : 'lo'} delay={0.6} color={col} kicker="Linked to" className="small"><p>{link}</p></Card>,
@@ -360,7 +376,7 @@ add({
       <>
         <Head crumbs={crumbs} color={color} title={s.title} lead={s.lead} />
         {[[s.neg, -2, 'l', '1'], [s.pos, 2, 'r', '2']].map(([[t, x, list], mood, side, sl]) => (
-          <Card key={sl} slide={sl} side={side} top={side === 'r' ? 'hi' : 'lo'} color={mood < 0 ? '#FF6B5E' : COLORS.practice} title={t} className="big-title">
+          <Card key={sl} slide={sl} side={side} top={side === 'r' ? 'hi' : 'lo'} wide color={mood < 0 ? '#FF6B5E' : COLORS.practice} title={t} className="big-title">
             <p>{nw(x)}</p>
             <ul className="thoughts">{list.map((q) => <li key={q}><span>“{q}”</span><Wave mood={mood} w={240} h={34} /></li>)}</ul>
           </Card>
@@ -387,9 +403,9 @@ add({
     html: (
       <>
         <Head crumbs={crumbs} color={color} title={s.title} lead={s.lead} />
-        <Card slide="1" side="r" top="mid" color={color} title={s.everyday[0]} className="big-title"><p>{nw(s.everyday[1])}</p><Wave mood={0} w={300} h={50} /></Card>
-        <Card slide="2" side="r" top="mid" color="#FF6B5E" kicker="“I always mess everything up.”" title={s.neg[0]} className="big-title"><p>{nw(s.neg[1])}</p><Wave mood={-2} w={300} h={50} /></Card>
-        <Card slide="3" side="r" top="mid" color={COLORS.practice} kicker="“I’m learning, and that’s okay.”" title={s.pos[0]} className="big-title"><p>{nw(s.pos[1])}</p><Wave mood={2} w={300} h={50} /></Card>
+        <Card slide="1" side="r" top="hi" wide color={color} title={s.everyday[0]} className="big-title"><p>{nw(s.everyday[1])}</p><Wave mood={0} w={300} h={50} /></Card>
+        <Card slide="2" side="r" top="hi" wide color="#FF6B5E" kicker="“I always mess everything up.”" title={s.neg[0]} className="big-title"><p>{nw(s.neg[1])}</p><Wave mood={-2} w={300} h={50} /></Card>
+        <Card slide="3" side="r" top="hi" wide color={COLORS.practice} kicker="“I’m learning, and that’s okay.”" title={s.pos[0]} className="big-title"><p>{nw(s.pos[1])}</p><Wave mood={2} w={300} h={50} /></Card>
         <Card slide="4" side="r" top="hi" color={color} title={s.tryit[0]} className="big-title">
           <p>{nw(s.tryit[1])}</p>
           <div className="spectrum" role="radiogroup" aria-label="Self-talk phrases">
@@ -404,10 +420,9 @@ add({
         </Card>
       </>
     ),
-    scene: (i) => (i === 0 ? { cam: { cx: 520, cy: 360, h: 860, ax: 0.66 }, camM: { ax: 0.5, h: 1000 }, show: ['profile'] } : { cam: { cx: 560, cy: 360, h: 900, ax: 0.3 }, camM: { ax: 0.5, h: 1100, ay: 0.3 }, camAt: i === 1 ? 0.9 : 0, show: ['profile'] }),
+    scene: (i) => (i === 0 ? { cam: { cx: 540, cy: 300, h: 980, ax: 0.62, ay: 0.56 }, camM: { ax: 0.5, h: 1100 }, show: ['profile'] } : { cam: { cx: 560, cy: 300, h: 1060, ax: 0.36, ay: 0.58 }, camM: { ax: 0.5, h: 1200, ay: 0.3 }, camDur: 1.8, show: ['profile'] }),
     fx: (i, tl, prev, { d }) => {
       gsap.to(profileCtl, { mood: moods[i], duration: 0.8 });
-      if (i === 1 && prev === 0) tl.to(director.cam, { cx: 820, cy: 340, h: 180, duration: 0.9 * d, ease: 'power2.in', onUpdate: applyCam }, 0);
       if (i === 4) $$('.spec').forEach((b2) => b2.classList.toggle('on', +b2.style.getPropertyValue('--m') === 1));
     },
   });
@@ -474,7 +489,7 @@ export const mindCtl = { focus: 'spine', breathing: null, auto: true };
         <p className="breath-lbl r anim" data-slide="2" data-b="out">Breathe out</p>
       </>
     ),
-    scene: (i) => ({ cam: { cx: 500, cy: 680, h: i === 0 ? 1150 : i === 2 ? 1500 : 1250, ax: i === 0 ? 0.5 : i === 2 ? 0.33 : 0.4 }, camM: { ax: 0.5, h: 1400 }, show: ['fig-seated', ...(i === 1 ? ['meditate'] : []), ...(i === 2 ? ['breath'] : [])] }),
+    scene: (i) => ({ cam: { cx: 500, cy: 600, h: 1500, ax: i === 0 ? 0.56 : i === 2 ? 0.34 : 0.42, ay: 0.6 }, camM: { ax: 0.5, h: 1500 }, show: ['fig-seated', ...(i === 1 ? ['meditate'] : []), ...(i === 2 ? ['breath'] : [])] }),
     fx: (i) => {
       clearInterval(mindCtl.cycle); autoBreath(false);
       if (i === 1) { setFocus(mindCtl.focus); mindCtl.cycle = setInterval(() => { if (!mindCtl.auto) return; const o = ['spine', 'center', 'mantra']; setFocus(o[(o.indexOf(mindCtl.focus) + 1) % 3]); }, 5000); }
@@ -499,7 +514,7 @@ export const moveCtl = { t: 0, tl: null };
       <>
         <Head crumbs={crumbs} color={color} title={mv.title} lead={mv.lead} />
         {mv.poses.map(([k, practiceName, pose, text, origin, col], n) => (
-          <Card key={k} slide={String(n + 1)} side="r" top="mid" color={col} kicker={`${practiceName} · ${origin}`} title={pose} className="big-title"><p>{nw(text)}</p></Card>
+          <Card key={k} slide={String(n + 1)} side="r" top="mid" wide color={col} kicker={`${origin} · Pose shown: ${pose}`} title={practiceName} className="big-title"><p>{nw(text)}</p></Card>
         ))}
       </>
     ),
@@ -530,7 +545,7 @@ export const moveCtl = { t: 0, tl: null };
       <>
         <Head crumbs={crumbs} color={color} title={s.title} lead={s.lead} />
         <button type="button" className="bowl-hint anim" data-slide="0 1 2" onClick={strike}>{s.hint} <span aria-hidden="true">◌</span></button>
-        <Card slide="1" side="r" top="mid" color={color} title={s.frequency[0]} className="big-title">
+        <Card slide="1" side="r" top="hi" wide color={color} title={s.frequency[0]} className="big-title">
           <p>{nw(s.frequency[1])}</p>
           <div className="freq"><div><Wave mood={0} w={300} h={44} color={COLORS.practice} /><small>Low note · slow vibration</small></div><div><Wave mood={1} w={300} h={44} color={COLORS.crown} /><small>High note · fast vibration</small></div></div>
         </Card>
@@ -538,7 +553,7 @@ export const moveCtl = { t: 0, tl: null };
       </>
     ),
     scene: (i) => ({ cam: { cx: 500, cy: 800, h: 1250, ax: i === 0 ? 0.5 : 0.4 }, camM: { ax: 0.5, h: 1450 }, show: ['fig-seated', 'bowl'] }),
-    fx: () => { stageApi.onBowl = strike; },
+    fx: (i, tl) => { stageApi.onBowl = strike; if (!director.mobile) tl.to('.bowl-hint', { left: i === 0 ? '50%' : '40%', duration: 1.15, ease: 'power2.inOut' }, 0); },
     leave: () => { stageApi.onBowl = null; },
   });
 }

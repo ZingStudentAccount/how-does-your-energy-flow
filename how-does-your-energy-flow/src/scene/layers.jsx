@@ -304,7 +304,10 @@ export function Merkaba({ pose = 'stand', pfx = '' }) {
         EDGES.forEach(([a, b], i) => { const e = edges[i], z = (v[a][2] + v[b][2]) / 2; e.setAttribute('x1', v[a][0].toFixed(1)); e.setAttribute('y1', v[a][1].toFixed(1)); e.setAttribute('x2', v[b][0].toFixed(1)); e.setAttribute('y2', v[b][1].toFixed(1)); e.setAttribute('stroke-opacity', (0.35 + 0.65 * (z + 1) / 2).toFixed(2)); });
       };
       const off = ctl.split * geo.size * 0.42;
-      put(TUP, ctl.rotU, -off, fU, eU); put(TDN, ctl.rotD, off, fD, eD);
+      // re-centre: measure where the two prisms land this frame and nudge them onto the person's centre line
+      const xs = [...TUP.map(pr(ctl.rotU, -off)), ...TDN.map(pr(ctl.rotD, off))].map((v) => v[0]);
+      const shift = geo.cx - (Math.min(...xs) + Math.max(...xs)) / 2;
+      put(TUP, ctl.rotU, -off + shift, fU, eU); put(TDN, ctl.rotD, off + shift, fD, eD);
       gU.setAttribute('opacity', ctl.upA); gD.setAttribute('opacity', ctl.dnA);
       disc.setAttribute('rx', (geo.size * 0.78 * ctl.disc).toFixed(1)); disc.setAttribute('ry', (geo.size * 0.12 * ctl.disc).toFixed(1));
       disc.setAttribute('cx', geo.cx); disc.setAttribute('cy', geo.cy); disc.setAttribute('opacity', (0.6 * ctl.disc).toFixed(2));

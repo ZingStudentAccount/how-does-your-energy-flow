@@ -12,7 +12,8 @@ export const director = {
   emit() { this.listeners.forEach((f) => f({ ...this.cur })); },
 };
 
-const D = () => (director.reduce ? 0.01 : 1);
+// 0.8 = everything runs 20% quicker than the original timing
+const D = () => (director.reduce ? 0.01 : 0.8);
 
 export function applyCam() {
   const el = document.getElementById('cam'), svg = document.getElementById('scene');

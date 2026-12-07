@@ -33,10 +33,10 @@ export function GroupSymbol({ kind, colors = GROUP_COLORS[kind], size = 120, cla
         <path d="M92 48 L106 60 L92 72" />
         <path className="gs-wave2" d="M10 82 Q25 66 40 82 T70 82" strokeWidth="2.5" strokeOpacity="0.5" pathLength="1" />
       </g>}
-      {kind === 'fields' && <g fill="none" stroke={`url(#${id})`} strokeWidth="3">
-        <ellipse cx="60" cy="60" rx="40" ry="50" fill={`url(#${id}r)`} stroke="none" className="gs-glow" />
-        <ellipse className="gs-breathe" cx="60" cy="60" rx="44" ry="52" />
-        <ellipse className="gs-breathe b2" cx="60" cy="60" rx="30" ry="38" strokeOpacity="0.6" />
+      {kind === 'fields' && <g fill="none" stroke={`url(#${id})`} strokeWidth="3.4" strokeLinecap="round">
+        <circle cx="60" cy="60" r="34" fill={`url(#${id}r)`} stroke="none" className="gs-glow" />
+        <g className="gs-ring-v"><ellipse cx="60" cy="60" rx="24" ry="42" /></g>
+        <g className="gs-ring-h"><ellipse cx="60" cy="60" rx="44" ry="13" strokeOpacity="0.75" /></g>
         <circle cx="60" cy="60" r="7" fill={`url(#${id})`} stroke="none" />
       </g>}
     </svg>

@@ -48,7 +48,12 @@ export function HeroTitle() {
     const over = () => { buzz(); g.classList.add('lit'); };
     const out = () => g.classList.remove('lit');
     g.addEventListener('pointerenter', over); g.addEventListener('pointerleave', out);
-    const t = setTimeout(buzz, 1900);
+    // hold the starry sky a beat, then wipe each line in, left to right
+    const d = reduce ? 0 : 1;
+    gsap.timeline({ delay: reduce ? 0 : 1.1 })
+      .to(s.querySelector('.wipe-r1'), { attr: { x: 0 }, duration: 0.9 * d + 0.01, ease: 'power2.out' })
+      .to(s.querySelector('.wipe-r2'), { attr: { x: 0 }, duration: 0.9 * d + 0.01, ease: 'power2.out' }, '-=0.45');
+    const t = setTimeout(buzz, 2700);
     return () => { clearTimeout(t); s.removeEventListener('pointermove', move); s.removeEventListener('pointerleave', leave); };
   }, []);
   const T = { fontFamily: 'Cinzel, serif', fontWeight: 700, fontSize: 104, textAnchor: 'middle' };
@@ -60,16 +65,20 @@ export function HeroTitle() {
         <linearGradient id="rbwFill" x1="0" y1="0" x2="1" y2="1">{RAINBOW.map((c, i) => <stop key={i} offset={i / 6} stopColor={c} />)}</linearGradient>
         <radialGradient id="spotG"><stop offset="0" stopColor="#fff" /><stop offset="0.55" stopColor="#fff" stopOpacity="0.7" /><stop offset="1" stopColor="#fff" stopOpacity="0" /></radialGradient>
         <mask id="spotM" maskUnits="userSpaceOnUse" x="-100" y="-100" width="1200" height="500"><circle ref={spot} cx="-400" cy="-400" r="95" fill="url(#spotG)" /></mask>
-        <filter id="tglow" x="-20%" y="-40%" width="140%" height="180%"><feGaussianBlur stdDeviation="3.5" result="b" /><feMerge><feMergeNode in="b" /><feMergeNode in="SourceGraphic" /></feMerge></filter>
+        <filter id="tglow" x="-20%" y="-40%" width="140%" height="180%"><feGaussianBlur stdDeviation="5" result="b" /><feMerge><feMergeNode in="b" /><feMergeNode in="SourceGraphic" /></feMerge></filter>
+        <filter id="softglow" x="-10%" y="-40%" width="120%" height="180%"><feGaussianBlur in="SourceAlpha" stdDeviation="9" result="b" /><feFlood floodColor="#B9C4FF" floodOpacity="0.55" /><feComposite in2="b" operator="in" result="g" /><feMerge><feMergeNode in="g" /><feMergeNode in="SourceGraphic" /></feMerge></filter>
+        <linearGradient id="wipeG" x1="0" x2="1" y1="0" y2="0"><stop offset="0.82" stopColor="#fff" /><stop offset="1" stopColor="#fff" stopOpacity="0" /></linearGradient>
+        <mask id="wipe1" maskUnits="userSpaceOnUse" x="-100" y="-100" width="1400" height="500"><rect className="wipe-r1" x="-1400" y="-60" width="1300" height="230" fill="url(#wipeG)" /></mask>
+        <mask id="wipe2" maskUnits="userSpaceOnUse" x="-100" y="-100" width="1400" height="500"><rect className="wipe-r2" x="-1400" y="150" width="1300" height="200" fill="url(#wipeG)" /></mask>
       </defs>
       {/* line 1 + "Flow?": spotlight rainbow stroke drawn UNDER the cream fill, so only the outer edge shows */}
-      <g className="t-line l1">
+      <g className="t-line l1" mask="url(#wipe1)" filter="url(#softglow)">
         <g mask="url(#spotM)" filter="url(#tglow)"><text x="500" y="110" style={T} fill="none" stroke="url(#rbw)" strokeWidth="5" strokeLinejoin="round">How Does Your</text></g>
         <text x="500" y="110" style={T} fill="#F4F1EA">How Does Your</text>
       </g>
-      <g className="t-line l2">
+      <g className="t-line l2" mask="url(#wipe2)">
         <g mask="url(#spotM)" filter="url(#tglow)"><text ref={l2a} x="560" y="250" style={Ts} fill="none" stroke="url(#rbw)" strokeWidth="5" strokeLinejoin="round">Flow?</text></g>
-        <text ref={l2b} x="560" y="250" style={Ts} fill="#F4F1EA">Flow?</text>
+        <text ref={l2b} x="560" y="250" style={Ts} fill="#F4F1EA" filter="url(#softglow)">Flow?</text>
         <text ref={l2d} x="560" y="250" style={Ts} fill="none" opacity="0">Flow?</text>
         <g className="energy clickable">
           <text ref={en} x="200" y="250" style={Ts} fill="none" stroke="#E6EBFF" strokeWidth="5" strokeLinejoin="round" filter="url(#tglow)" className="en-stroke">Energy</text>

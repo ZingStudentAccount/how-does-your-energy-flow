@@ -184,9 +184,9 @@ export const practice = {
   movement: {
     title: 'Moving Meditation', lead: 'Yoga, tai chi, and qigong pair slow movement with breath to circulate energy.',
     poses: [
-      ['tree', 'Yoga', 'Tree Pose', 'Balance on one foot, hands pressed overhead. Yoga uses posture and breath to steady the mind.', 'India', COLORS.sacral],
-      ['clouds', 'Tai Chi', 'Wave Hands Like Clouds', 'Slow circles of the arms as your weight shifts. Tai chi began as a martial art and moves like water.', 'China', '#FF6B5E'],
-      ['sky', 'Qigong', 'Lifting the Sky', 'Palms press up as you breathe in. Qigong means “cultivating qi.”', 'China', COLORS.practice],
+      ['tree', 'Yoga', 'Tree Pose', 'Yoga links posture with slow, steady breath. Holding a pose calms the nervous system, and yogic teaching says it moves prana through the body.', 'India', COLORS.sacral],
+      ['clouds', 'Tai Chi', 'Wave Hands Like Clouds', 'Slow, flowing movements shift your weight in time with your breath. Practitioners say it keeps qi circulating; studies show it improves balance and eases stress.', 'China', '#FF6B5E'],
+      ['sky', 'Qigong', 'Lifting the Sky', 'Qigong means “cultivating qi.” Gentle, repeated movements with deep breathing are used to gather energy and build calm and stamina.', 'China', COLORS.practice],
     ],
   },
   sound: {
