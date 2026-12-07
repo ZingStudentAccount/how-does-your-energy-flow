@@ -232,6 +232,22 @@ export function LifeForce() {
   );
 }
 
+export function WaysRow({ items, color }) {
+  return (
+    <ul className="three">
+      {items.map(([k, name, tag]) => (
+        <li key={k}>
+          <button type="button" className="three-btn" onClick={() => goId(k)}>
+            <GroupSymbol kind={k} colors={[color]} size={130} />
+            <strong>{name}</strong>
+            <span>{tag}</span>
+          </button>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
 export function ThreeWays() {
   return (
     <ul className="three">

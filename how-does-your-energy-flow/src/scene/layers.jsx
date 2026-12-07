@@ -32,7 +32,7 @@ export const Feather = ({ id, color, inner = 0.55 }) => (
 /* ---------------- Meridians ---------------- */
 export function Meridians({ pfx = '', onPick }) {
   const grp = (view) => (
-    <g id={`${pfx}mer-${view}`}>
+    <g id={`${pfx}mer-${view}`} clipPath={`url(#${pfx}merClip-${view})`}>
       {MERIDIAN_ORDER.map((id) => (
         <g key={id} className={`mer mer-${id}`} data-id={id} style={{ '--mc': MERIDIAN_COLORS[id] }} onClick={onPick ? () => onPick(id) : undefined}>
           {meridians[id][view].map((d, i) => (
@@ -46,15 +46,30 @@ export function Meridians({ pfx = '', onPick }) {
       ))}
     </g>
   );
-  return <g id={`${pfx}meridians`} className="meridians">{grp('front')}{grp('back')}</g>;
+  const clip = (view, k) => { const a = ART[k].fill; return <clipPath id={`${pfx}merClip-${view}`}><path d={a.d} transform={`matrix(${a.m.join(' ')})`} /></clipPath>; };
+  return <g id={`${pfx}meridians`} className="meridians"><defs>{clip('front', 'standFront')}{clip('back', 'standBack')}</defs>{grp('front')}{grp('back')}</g>;
 }
 
 // Simplified network for the seated pose (Part Four).
 export function MeridiansSeated({ pfx }) {
-  const D = 152;
-  const L = [[[452, 470 + D], [380, 600 + D], [320, 760 + D], [290, 900 + D]], [[548, 470 + D], [620, 600 + D], [680, 760 + D], [710, 900 + D]], [[470, 520 + D], [462, 680 + D], [430, 820 + D], [330, 880 + D], [250, 950 + D]], [[530, 520 + D], [538, 680 + D], [570, 820 + D], [670, 880 + D], [750, 950 + D]], [[488, 300 + D], [486, 450 + D], [482, 640 + D], [478, 830 + D]], [[512, 300 + D], [514, 450 + D], [518, 640 + D], [522, 830 + D]]];
+  // Hand-placed on Zing's seated drawing: arms, torso and folded legs. Clipped to the body so nothing floats outside.
+  const half = [
+    [[338, 600], [334, 700], [326, 820], [312, 930], [290, 1005]],
+    [[356, 610], [350, 710], [344, 820], [332, 930], [312, 1000]],
+    [[478, 545], [470, 680], [464, 820], [462, 940]],
+    [[440, 560], [420, 700], [412, 840], [418, 960]],
+    [[440, 975], [360, 1000], [270, 1040], [200, 1070]],
+    [[470, 1060], [380, 1085], [290, 1110], [220, 1120]],
+  ];
+  const L = [...half, ...half.map((pts) => pts.map(([x, y]) => [1000 - x, y]))];
   const cols = Object.values(MERIDIAN_COLORS);
-  return <g id={`${pfx}meridians`} className="meridians">{L.map((p, i) => <path key={i} className="route seated" d={smooth(p)} style={{ '--mc': cols[i * 2] }} pathLength="1" />)}</g>;
+  const a = ART.seated.fill;
+  return (
+    <g id={`${pfx}meridians`} className="meridians">
+      <defs><clipPath id={`${pfx}merClipS`}><path d={a.d} transform={`matrix(${a.m.join(' ')})`} /></clipPath></defs>
+      <g clipPath={`url(#${pfx}merClipS)`}>{L.map((p, i) => <path key={i} className="route seated" d={smooth(p)} style={{ '--mc': cols[i % cols.length] }} pathLength="1" />)}</g>
+    </g>
+  );
 }
 
 /* ---------------- Chakras (real symbols, feathered halos) ---------------- */
@@ -105,7 +120,7 @@ export function Kundalini({ pose = 'stand', pfx = '', on = false }) {
     const kp = spinePath(pose), c = lm(pose).chakras;
     const LEN = 520;
     const ctl = (snakeCtl[pfx] ||= { p: on ? 1 : 0, awake: on ? 1 : 0, active: on, ch: on ? 1 : 0, idaP: on ? 1 : 0, pinP: on ? 1 : 0 });
-    const el = ref.current, body = el.querySelector('.sbody'), scales = el.querySelector('.sbody-scales'), belly = el.querySelector('.sbelly'), head = el.querySelector('.shead'), tongue = el.querySelector('.stongue');
+    const el = ref.current, body = el.querySelector('.sbody'), scales = el.querySelector('.sbody-scales'), bellies = el.querySelectorAll('.sbelly'), belly = { setAttribute: (k, v) => bellies.forEach((b) => b.setAttribute(k, v)) }, head = el.querySelector('.shead'), tongue = el.querySelector('.stongue');
     const ida = el.querySelector('.ida'), pin = el.querySelector('.pin'), idaTip = el.querySelector('.ida-tip'), pinTip = el.querySelector('.pin-tip');
     const at = (s) => {
       s = Math.max(0, Math.min(kp.total, s)); let i = 1; while (i < kp.cum.length - 1 && kp.cum[i] < s) i++;
@@ -123,12 +138,14 @@ export function Kundalini({ pose = 'stand', pfx = '', on = false }) {
         let [px, py, ang] = at(s);
         const wig = Math.sin(u * 10 - T * 2.4) * 3.5 * ctl.awake;
         px += -Math.sin(ang) * wig; py += Math.cos(ang) * wig;
-        const w = 1.5 + 11 * Math.pow(Math.sin(Math.min(1, u * 1.02) * Math.PI * 0.94), 0.8);
+        // thin tail, full body, and a neck exactly as wide as the head's neck (half-width 9)
+        const w = u < 0.35 ? 1.2 + 9.8 * Math.sin((u / 0.35) * Math.PI / 2) : 11 - 2 * Math.max(0, (u - 0.75) / 0.25);
         L.push([px - Math.sin(ang) * w, py + Math.cos(ang) * w]); R.push([px + Math.sin(ang) * w, py - Math.cos(ang) * w]); C.push([px, py, ang]);
       }
       const f = (p) => p[0].toFixed(1) + ' ' + p[1].toFixed(1);
-      body.setAttribute('d', 'M' + [...L, ...R.reverse()].map(f).join(' L') + 'Z'); scales.setAttribute('d', body.getAttribute('d'));
-      belly.setAttribute('d', 'M' + C.slice(4, -6).map(f).join(' L'));
+      // smooth outline (curves through the points, no corners)
+      const bd = closedCurve([...L, ...R.reverse()]);
+      body.setAttribute('d', bd); scales.setAttribute('d', bd); belly.setAttribute('d', bd);
       const [hx, hy, ha] = C[C.length - 1];
       head.setAttribute('transform', `translate(${hx.toFixed(1)} ${hy.toFixed(1)}) rotate(${(ha * 180 / Math.PI).toFixed(1)})`);
       tongue.setAttribute('opacity', ctl.awake > 0.5 && Math.sin(T * 4) > 0.55 ? 1 : 0);
@@ -179,16 +196,27 @@ export function Kundalini({ pose = 'stand', pfx = '', on = false }) {
       <circle className="ida-tip" r="0" fill="#C9D7FF" style={{ filter: 'drop-shadow(0 0 8px #C9D7FF)' }} />
       <circle className="pin-tip" r="0" fill="#FFB45E" style={{ filter: 'drop-shadow(0 0 8px #FFB45E)' }} />
       <g className="snake" opacity={on ? 1 : 0}>
-        <path className="sbody" fill={`url(#${pfx}snakeG)`} stroke="#062A17" strokeWidth="1.6" />
-        <path className="sbody-scales" fill={`url(#${pfx}scalePat)`} opacity="0.45" />
-        <path className="sbelly" fill="none" stroke="#D8FFE4" strokeOpacity="0.6" strokeWidth="2.2" strokeDasharray="2 7" strokeLinecap="round" />
+        <g className="sglow" fill="none" stroke="#5CF08F" strokeLinejoin="round">{[[26, 0.04], [16, 0.07], [9, 0.1]].map(([w, o]) => <path key={w} className="sbelly" strokeWidth={w} strokeOpacity={o} />)}</g>
+        <path className="sbody" fill={`url(#${pfx}snakeG)`} stroke="#0A4A26" strokeWidth="1.4" strokeLinejoin="round" />
+        <path className="sbody-scales" fill={`url(#${pfx}scalePat)`} opacity="0.28" />
         <g className="shead">
-          <Art k="snakeHead" fill="#3DCB7E" line="#062A17" glow={false} />
+          <Art k="snakeHead" fill="#3DCB7E" line="#0A4A26" glow={false} />
           <path className="stongue" d="M0 0" fill="none" />
         </g>
       </g>
     </g>
   );
+}
+
+/* Closed Catmull-Rom curve through points, as smooth cubic Béziers */
+export function closedCurve(P) {
+  const n = P.length, f = (v) => v.toFixed(1);
+  let d = `M${f(P[0][0])} ${f(P[0][1])}`;
+  for (let i = 0; i < n; i++) {
+    const p0 = P[(i - 1 + n) % n], p1 = P[i], p2 = P[(i + 1) % n], p3 = P[(i + 2) % n];
+    d += ` C${f(p1[0] + (p2[0] - p0[0]) / 6)} ${f(p1[1] + (p2[1] - p0[1]) / 6)} ${f(p2[0] - (p3[0] - p1[0]) / 6)} ${f(p2[1] - (p3[1] - p1[1]) / 6)} ${f(p2[0])} ${f(p2[1])}`;
+  }
+  return d + 'Z';
 }
 
 /* ---------------- Tree of Life ---------------- */
@@ -302,7 +330,7 @@ export function Torus({ pose = 'stand', pfx = '' }) {
 /* ---------------- Mer-Ka-Ba: two counter-rotating tetrahedra ---------------- */
 export const merkabaCtl = {};
 const TUP = [[0, 1, 0], ...[0, 1, 2].map((i) => { const a = (i * 2 * Math.PI) / 3; return [0.943 * Math.cos(a), -1 / 3, 0.943 * Math.sin(a)]; })];
-const TDN = TUP.map(([x, y, z]) => [-x, -y, -z]); // point reflection: a true star tetrahedron
+const TDN = TUP.map(([x, y, z]) => [x, -y, -z]); // the original drawing: flipped top-to-bottom, so both bases read level on the body
 const EDGES = [[0, 1], [0, 2], [0, 3], [1, 2], [2, 3], [3, 1]];
 const FACES = [[0, 1, 2], [0, 2, 3], [0, 3, 1], [1, 2, 3]];
 
@@ -310,15 +338,15 @@ export function Merkaba({ pose = 'stand', pfx = '' }) {
   const ref = useRef();
   useEffect(() => {
     const seated = pose === 'seated';
-    const geo = seated ? { cx: 500, cy: 690, size: 1120 } : { cx: 500, cy: 772, size: 1760 };
-    const ctl = (merkabaCtl[pfx] ||= { spin: 1, disc: 0, rotU: 0.35, rotD: -0.35, split: 0, upA: 1, dnA: 1, active: false });
+    const geo = seated ? { cx: 500, cy: 690, size: 1120 } : { cx: 500, cy: 765, size: 1720 };
+    const ctl = (merkabaCtl[pfx] ||= { spin: 1, disc: 0, rotU: 0.4, rotD: -0.4, split: 0, upA: 1, dnA: 1, active: false });
     let last = performance.now();
     const el = ref.current, fU = el.querySelectorAll('.mk-up polygon'), fD = el.querySelectorAll('.mk-dn polygon'), eU = el.querySelectorAll('.mk-up line'), eD = el.querySelectorAll('.mk-dn line'), disc = el.querySelector('.disc');
     const gU = el.querySelector('.mk-up'), gD = el.querySelector('.mk-dn');
-    const reduce = reduceMotion(), rx = 0.07;
+    const reduce = reduceMotion(), rx = 0.22; // a gentle forward tilt so the prisms wrap around the person
     const draw = (now) => {
       const dt = Math.min(0.05, (now - last) / 1000); last = now;
-      if (!reduce) { ctl.rotU += dt * 0.75 * ctl.spin; ctl.rotD -= dt * 0.75 * ctl.spin; }
+      if (!reduce) { ctl.rotU += dt * 0.45 * ctl.spin; ctl.rotD -= dt * 0.45 * ctl.spin; }
       const s = geo.size * 0.5;
       const pr = (ry, ox) => ([x, y, z]) => { const x1 = x * Math.cos(ry) + z * Math.sin(ry), z1 = -x * Math.sin(ry) + z * Math.cos(ry); const y1 = y * Math.cos(rx) - z1 * Math.sin(rx), z2 = y * Math.sin(rx) + z1 * Math.cos(rx); return [geo.cx + ox + x1 * s, geo.cy - y1 * s, z2]; };
       const put = (T, ry, ox, faces, edges) => {

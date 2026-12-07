@@ -41,6 +41,14 @@ function startAmbient() {
   S.ambient = { out, nodes };
 }
 
+// While a bowl or a breath is playing, the background music dips out of the way, then comes back.
+function duck(holdSec) {
+  if (!S.ambient) return;
+  const g = S.ambient.out.gain, t = S.ctx.currentTime;
+  g.cancelScheduledValues(t); g.setValueAtTime(g.value, t); g.linearRampToValueAtTime(0.06, t + 0.5);
+  clearTimeout(S.duckT); S.duckT = setTimeout(() => { const t2 = S.ctx.currentTime; g.cancelScheduledValues(t2); g.setValueAtTime(g.value, t2); g.linearRampToValueAtTime(0.5, t2 + 2.5); }, holdSec * 1000);
+}
+
 export const sound = {
   get on() { return S.on; },
   subscribe(f) { S.listeners.add(f); return () => S.listeners.delete(f); },
@@ -53,12 +61,14 @@ export const sound = {
     S.master.gain.linearRampToValueAtTime(S.on ? 0.6 : 0, S.ctx.currentTime + 0.8);
     S.listeners.forEach((f) => f(S.on));
   },
-  // A singing bowl strike. Plays even if ambient is off (the click is a request to hear it).
+  // A singing bowl strike. Silent when sound is off; when on, the music ducks under it.
   async bowl() {
+    if (!S.on) return;
     await ensure(); if (!S.ctx) return;
+    duck(7);
     if (S.ctx.state === 'suspended') await S.ctx.resume();
     const c = S.ctx, t = c.currentTime, out = c.createGain();
-    out.connect(S.on ? S.master : S.analyser); out.gain.value = S.on ? 0.9 : 0.5;
+    out.connect(S.master); out.gain.value = 0.9;
     if (S.buffers.bowl) { const src = c.createBufferSource(); src.buffer = S.buffers.bowl; src.connect(out); src.start(); return; }
     // synthesized bowl: inharmonic partials with long decays and a slight beat
     [[1, 0.5, 9], [2.71, 0.22, 6], [5.15, 0.1, 4], [8.43, 0.05, 2.5]].forEach(([ratio, amp, dec]) => {
@@ -73,12 +83,14 @@ export const sound = {
   // Breathing sounds for "Hold to breathe in": a soft airy inhale while held, an exhale on release.
   // Real recordings (/audio/inhale.mp3, /audio/exhale.mp3) are used if present. Plays only during the interaction.
   async breath(inhale) {
+    if (!S.on) return;
     await ensure(); if (!S.ctx) return;
+    duck(inhale ? 30 : 4);
     if (S.ctx.state === 'suspended') await S.ctx.resume();
     const c = S.ctx, t = c.currentTime;
     if (S.breathNode) { const old = S.breathNode; old.g.gain.cancelScheduledValues(t); old.g.gain.setTargetAtTime(0, t, 0.08); setTimeout(() => { try { old.src.stop(); } catch {} }, 400); S.breathNode = null; }
-    const out = c.createGain(); out.connect(S.on ? S.master : S.analyser);
-    const g = c.createGain(); g.connect(out); out.gain.value = S.on ? 1.2 : 0.8;
+    const out = c.createGain(); out.connect(S.master);
+    const g = c.createGain(); g.connect(out); out.gain.value = 1.2;
     const file = S.buffers[inhale ? 'inhale' : 'exhale'];
     let src;
     if (file) { src = c.createBufferSource(); src.buffer = file; src.connect(g); g.gain.value = 1; }

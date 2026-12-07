@@ -1,10 +1,11 @@
 // Scenes for Parts Two and Three: brain, voice, room, movement, meditation, breath, bowl.
 import { useEffect, useRef } from 'react';
+import { gsap } from 'gsap';
 import { smooth } from '../lib/geom.js';
 import { loop, reduceMotion, CREAM, Feather } from './layers.jsx';
 import { BODY } from './Figure.jsx';
 import { COLORS } from '../content.js';
-import { Art, ART_META } from './Art.jsx';
+import { Art, ART, ART_META, GLOW } from './Art.jsx';
 
 /* ---------- One wave style for the whole site ----------
    jag 0 = smooth, resonant sine; jag 1 = sharp, erratic, "ugly" spikes. */
@@ -72,16 +73,16 @@ export function ThoughtWaves() {
     const g = ref.current, neg = g.querySelectorAll('.tw-neg path'), pos = g.querySelectorAll('.tw-pos path'), reduce = reduceMotion();
     const draw = (t) => {
       const T = reduce ? 0 : t / 1000;
-      neg.forEach((p, i) => p.setAttribute('d', ring(500, 142, 170 + i * 46 + ((T * 30) % 46), 0.9, T * 5 + i)));
-      pos.forEach((p, i) => p.setAttribute('d', ring(500, 142, 170 + i * 46 + ((T * 18) % 46), 0, T + i)));
+      neg.forEach((p, i) => p.setAttribute('d', ring(500, 160, 118 + i * 26 + ((T * 30) % 26), 0.9, T * 5 + i)));
+      pos.forEach((p, i) => p.setAttribute('d', ring(500, 160, 118 + i * 26 + ((T * 18) % 26), 0, T + i)));
     };
     draw(0);
     return loop.add(draw);
   }, []);
   return (
     <g ref={ref} id="L-thoughts">
-      <g className="tw-neg" fill="none" stroke="#FF6B5E" strokeWidth="2.6" strokeLinejoin="round">{[0, 1, 2, 3].map((i) => <path key={i} strokeOpacity={0.8 - i * 0.18} />)}</g>
-      <g className="tw-pos" fill="none" stroke={COLORS.practice} strokeWidth="2.6">{[0, 1, 2, 3].map((i) => <path key={i} strokeOpacity={0.8 - i * 0.18} />)}</g>
+      <g className="tw-neg" fill="none" stroke="#FF6B5E" strokeWidth="2" strokeLinejoin="round">{[0, 1, 2, 3].map((i) => <path key={i} strokeOpacity={0.8 - i * 0.18} />)}</g>
+      <g className="tw-pos" fill="none" stroke={COLORS.practice} strokeWidth="2">{[0, 1, 2, 3].map((i) => <path key={i} strokeOpacity={0.8 - i * 0.18} />)}</g>
     </g>
   );
 }
@@ -95,24 +96,55 @@ function ring(cx, cy, r, jag, ph) {
   return jag ? 'M' + pts.map((p) => p[0].toFixed(1) + ' ' + p[1].toFixed(1)).join(' L') : smooth(pts);
 }
 
-/* ---------- Profile (What You Say), facing right: Zing's three traced drawings ---------- */
+/* ---------- Profile (What You Say), facing right ----------
+   One drawing at a time (calm, or angry for harsh words). The mouth really moves: the lower lip and jaw
+   of the traced outline are gently rotated open around the jaw hinge each frame, so nothing swaps or jumps. */
 export const profileCtl = { mood: 0, talk: 1, fast: 0 };
-const MOUTH = (() => { const n = ART_META.profCalm.nose; return [n[0] + 4, n[1] + 52]; })();
+const MOUTH = [790, 392];
+const JAW = {
+  profCalm: { hinge: [650, 330], lip: 386 },
+  profAngry: { hinge: [650, 330], lip: 398 },
+};
+const parseD = (dw) => dw.split(/(?=[MLCZ])/).map((seg) => [seg[0], seg.slice(1).trim() ? seg.slice(1).trim().split(/\s+/).map(Number) : []]);
+const sstep = (t) => (t <= 0 ? 0 : t >= 1 ? 1 : t * t * (3 - 2 * t));
+function jawPath(segs, { hinge: [hx, hy], lip }, ang) {
+  const c = Math.cos(ang), sn = Math.sin(ang);
+  let out = '';
+  for (const [k, n] of segs) {
+    out += k;
+    for (let i = 0; i < n.length; i += 2) {
+      let x = n[i], y = n[i + 1];
+      // only the lower lip, chin and jaw move; the effect fades out toward the neck and the back of the head
+      const f = sstep((y - lip + 3) / 8) * sstep((x - 640) / 60) * (1 - sstep((y - 440) / 40));
+      if (f > 0 && ang) { const dx = x - hx, dy = y - hy, a = ang * f; x = hx + dx * Math.cos(a) - dy * Math.sin(a); y = hy + dx * Math.sin(a) + dy * Math.cos(a); }
+      out += (i ? ' ' : '') + x.toFixed(1) + ' ' + y.toFixed(1);
+    }
+  }
+  return out;
+}
 export function Profile() {
   const ref = useRef();
   useEffect(() => {
     const g = ref.current, waves = g.querySelectorAll('.say-w'), reduce = reduceMotion();
-    const calm = g.querySelector('.pf-calm'), talk = g.querySelector('.pf-talk'), angry = g.querySelector('.pf-angry');
+    const faces = ['profCalm', 'profAngry'].map((k) => ({
+      k, el: g.querySelector(`.pf-${k}`), segL: parseD(ART[k].line.dw), segF: parseD(ART[k].fill.dw),
+      line: g.querySelector(`.pf-${k} .pl`), fill: g.querySelector(`.pf-${k} .pf`), glows: g.querySelectorAll(`.pf-${k} .pg`),
+    }));
+    let shown = null;
     const at = (m) => { const lo = Math.max(-2, Math.min(1, Math.floor(m))), t = m - lo, A = WAVE_MOODS[lo].ring, B = WAVE_MOODS[lo + 1].ring; return { gap: A.gap + (B.gap - A.gap) * t, speed: A.speed + (B.speed - A.speed) * t, wob: A.wob + (B.wob - A.wob) * t, width: A.width + (B.width - A.width) * t, color: mixHex(WAVE_MOODS[lo].color, WAVE_MOODS[lo + 1].color, t) }; };
     const draw = (time) => {
       const T = reduce ? 0 : time / 1000, m = Math.max(-2, Math.min(2, profileCtl.mood)), talking = profileCtl.talk, P = at(m);
-      // mouth: flick between the closed and speaking drawings; harsh words use the angry drawing
-      const rate = m < 0 ? 9 : 5;
-      const open = talking > 0.5 && Math.sin(T * rate) > 0;
-      const angryOn = m < -0.5;
-      angry.style.opacity = angryOn ? 1 : 0;
-      talk.style.opacity = !angryOn && open ? 1 : 0;
-      calm.style.opacity = !angryOn && !open ? 1 : 0;
+      const want = m < -0.5 ? 'profAngry' : 'profCalm';
+      if (want !== shown) { shown = want; faces.forEach((f) => gsap.to(f.el, { opacity: f.k === want ? 1 : 0, duration: 0.35, overwrite: true })); }
+      // speech rhythm: two overlapping beats so it never looks mechanical
+      const rate = m < 0 ? 1.5 : 1;
+      const open = reduce ? 0 : talking * Math.max(0, 0.6 * Math.sin(T * 7.5 * rate) + 0.4 * Math.sin(T * 4.3 * rate + 1));
+      for (const f of faces) {
+        if (f.k !== shown && f.el.style.opacity === '0') continue;
+        const ang = open * 0.075, J = JAW[f.k];
+        const dl = jawPath(f.segL, J, ang);
+        f.line.setAttribute('d', dl); f.glows.forEach((gl) => gl.setAttribute('d', dl)); f.fill.setAttribute('d', jawPath(f.segF, J, ang));
+      }
       waves.forEach((p, i) => {
         const span = P.gap * waves.length, r = 30 + ((T * P.speed + i * P.gap) % span), op = Math.max(0, 1 - r / (span + 20)) * talking;
         const N = 34, pts = [];
@@ -129,52 +161,66 @@ export function Profile() {
     const ctl = profileCtl; ctl.draw = draw;
     return loop.add((t) => { if (ctl.active) draw(t); });
   }, []);
+  const face = (k, on) => (
+    <g className={`pf-${k}`} style={{ opacity: on ? 1 : 0 }}>
+      <g fill="none" stroke="#9FB0FF" strokeLinejoin="round">{GLOW.map(([w, o]) => <path key={w} className="pg" d={ART[k].line.dw} strokeWidth={w} strokeOpacity={o} />)}</g>
+      <path className="pf" d={ART[k].fill.dw} fill={BODY} />
+      <path className="pl" d={ART[k].line.dw} fill={CREAM} />
+    </g>
+  );
   return (
     <g id="L-profile" ref={ref} className="profile" strokeLinecap="round" strokeLinejoin="round">
       <g fill="none" className="say-waves">{Array.from({ length: 6 }, (_, i) => <path key={i} className="say-w" stroke={COLORS.frequency} />)}</g>
-      <Art k="profCalm" className="pf-calm" />
-      <Art k="profTalk" className="pf-talk" style={{ opacity: 0 }} />
-      <Art k="profAngry" className="pf-angry" style={{ opacity: 0 }} />
+      {face('profCalm', true)}
+      {face('profAngry', false)}
     </g>
   );
 }
 
 /* ---------- POV room (What Surrounds You) — world y offset 2000 ----------
-   Zing's traced pieces. Door on the RIGHT wall; clutter and plant on the LEFT. */
-export const roomCtl = {};
+   Built on Zing's empty-room drawing (flipped): door on the RIGHT wall, window on the back wall at left.
+   The whole room is filled with the same navy as the people and objects, so things in front simply
+   hide the lines behind them (no stars or wall lines show through). */
+export const ROOM_FILL = '#0C1342';
 export function Room() {
-  const Y = 2000;
+  const Y = 2000, L = (x1, y1, x2, y2) => <line x1={x1} y1={y1 + Y} x2={x2} y2={y2 + Y} />;
   return (
     <g id="L-room" className="room" strokeLinecap="round" strokeLinejoin="round">
-      {/* room shell */}
-      <g fill="none" stroke={CREAM} strokeOpacity="0.55" strokeWidth="2">
-        <rect x="240" y={180 + Y} width="520" height="380" />
-        <path d={`M240 ${180 + Y} L-200 ${-200 + Y} M760 ${180 + Y} L1200 ${-200 + Y} M240 ${560 + Y} L-200 ${1000 + Y} M760 ${560 + Y} L1200 ${1000 + Y}`} />
+      <rect x="-3000" y={Y - 2500} width="7000" height="5000" fill={ROOM_FILL} />
+      {/* room shell: back wall and the four corner lines running off-screen */}
+      <g fill="none" stroke={CREAM} strokeOpacity="0.7" strokeWidth="2.4">
+        <rect x="240" y={180 + Y} width="520" height="290" />
+        {L(240, 180, 240 - 2400, 180 - 0.642 * 2400)}{L(760, 180, 760 + 2400, 180 - 0.642 * 2400)}
+        {L(240, 470, 240 - 2400, 470 + 0.867 * 2400)}{L(760, 470, 760 + 2400, 470 + 0.867 * 2400)}
       </g>
-      {/* window (the view outside appears when the room is calm) and a straight, empty picture frame */}
-      <rect x="330" y={240 + Y} width="140" height="110" fill="#0B1033" stroke={CREAM} strokeWidth="3" />
+      {/* window (back wall, left), from Zing's overlays: curtains shut when tense, tied back when calm */}
       <g className="calm-view"><Art k="roomView" line={COLORS.practice} glow={false} /></g>
-      <rect x="560" y={250 + Y} width="80" height="64" fill="none" stroke={CREAM} strokeWidth="4" />
-      {/* doorway on the right wall */}
-      <path className="doorway" d={`M793 ${222 + Y} L900 ${160 + Y} L900 ${700 + Y} L793 ${640 + Y} Z`} fill="#05081F" stroke={CREAM} strokeOpacity="0.7" strokeWidth="2" />
-      {/* clutter (left) */}
-      <g className="clutter"><Art k="roomClutter" line="#FFAA3D" glow={false} /></g>
-      {/* door swung open, and the angry person stepping out of the doorway */}
-      <g className="door-open"><Art k="roomDoorOpen" glow={false} /></g>
-      <g className="angry">
-        <g className="angry-down"><Art k="roomAngryDown" line="#FF6B5E" glowColor="#FF6B5E" /></g>
-        <g className="angry-up" style={{ opacity: 0 }}><Art k="roomAngryUp" line="#FF6B5E" glowColor="#FF6B5E" /></g>
+      <g className="curtains-open"><Art k="roomCurtOpen" fill="none" glow={false} /></g>
+      <g className="curtains-shut"><Art k="roomCurtShut" fill={ROOM_FILL} glow={false} /></g>
+      {/* the family picture: crooked when tense, straight when calm */}
+      <g transform={`translate(576 ${2308 - 34}) scale(1.4) translate(-576 -2308)`}>
+        <g className="pic-tilt"><Art k="roomPicTilt" fill={ROOM_FILL} glow={false} /></g>
+        <g className="pic-straight"><Art k="roomPicStraight" fill={ROOM_FILL} glow={false} /></g>
       </g>
-      {/* tense people (right) */}
-      <g className="tense"><Art k="roomTense" line="#FF6B5E" glowColor="#FF6B5E" /></g>
-      {/* calm: door closed, plant on the left */}
-      <g className="door-shut" style={{ opacity: 0 }}><Art k="roomDoorShut" glow={false} /></g>
+      {/* doorway on the right wall */}
+      <path className="doorway" d={`M813 ${276 + Y} L894 ${236 + Y} L894 ${587 + Y} L813 ${517 + Y} Z`} fill="#050820" stroke={CREAM} strokeOpacity="0.8" strokeWidth="2.4" />
+      {/* the two tense people (centre-right) */}
+      <g className="tense"><Art k="roomTense" fill={ROOM_FILL} line="#FF8A7A" glowColor="#FF6B5E" /></g>
+      {/* the angry person stands in the doorway, behind the open door, leaning out to shake a fist */}
+      <g className="angry"><g transform={`rotate(-7 840 ${590 + Y})`}>
+        <g className="angry-down"><Art k="roomAngryDown" fill={ROOM_FILL} line="#FF8A7A" glowColor="#FF6B5E" /></g>
+        <g className="angry-up" style={{ opacity: 0 }}><Art k="roomAngryUp" fill={ROOM_FILL} line="#FF8A7A" glowColor="#FF6B5E" /></g>
+      </g></g>
+      <g className="door-open"><Art k="roomDoorOpen" fill={ROOM_FILL} glow={false} /></g>
+      <g className="door-shut" style={{ opacity: 0 }}><Art k="roomDoorShut" fill={ROOM_FILL} glow={false} /></g>
+      {/* clutter (left foreground) */}
+      <g className="clutter"><Art k="roomClutter" fill={ROOM_FILL} line="#FFAA3D" glow={false} /></g>
+      {/* calm: plant on the left, a soft settled air */}
       <g className="calm">
-        <Art k="roomPlant" line={COLORS.practice} glowColor={COLORS.practice} />
-        <g className="soft" fill="none" stroke={COLORS.practice} strokeWidth="2.4">{[0, 1, 2].map((i) => <path key={i} d={`M${440 - i * 40} ${470 - i * 24 + Y} Q500 ${420 - i * 36 + Y} ${560 + i * 40} ${470 - i * 24 + Y}`} strokeOpacity={0.6 - i * 0.15} />)}</g>
+        <Art k="roomPlant" fill={ROOM_FILL} line={COLORS.practice} glowColor={COLORS.practice} />
       </g>
       {/* the viewer: back of the head */}
-      <g className="pov-person"><Art k="pov" /></g>
+      <g className="pov-person"><Art k="pov" fill={ROOM_FILL} /></g>
     </g>
   );
 }

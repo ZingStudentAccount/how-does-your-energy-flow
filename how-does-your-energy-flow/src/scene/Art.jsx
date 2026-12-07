@@ -7,14 +7,18 @@ export const ART_META = data.meta;
 const CREAM = '#F4F1EA';
 const BODY = '#0E1546';
 const mtx = (p) => `matrix(${p.m.join(' ')})`;
+export const GLOW = [[34, 0.018], [24, 0.03], [15, 0.045], [8, 0.07]];
 
 export function Art({ k, id, className, fill = BODY, line = CREAM, glow = true, glowColor = '#9FB0FF', noFill = false, style }) {
   const a = ART[k];
   if (!a) return null;
-  const sc = a.fill ? Math.abs(a.fill.m[0]) || 1 : 1;
+  const sc = Math.abs(a.line.m[0]) || 1;
   return (
     <g id={id} className={className} style={style}>
-      {glow && a.fill && <path d={a.fill.d} transform={mtx(a.fill)} fill="none" stroke={glowColor} strokeOpacity="0.16" strokeWidth={12 / sc} strokeLinejoin="round" />}
+      {glow && <g className="art-glow" fill="none" stroke={glowColor} strokeLinejoin="round">
+        {/* a soft falloff: several wide, faint strokes stacked so the glow fades out instead of ending in an edge */}
+        {GLOW.map(([w, o]) => <path key={w} d={a.line.d} transform={mtx(a.line)} strokeWidth={w / sc} strokeOpacity={o} />)}
+      </g>}
       {a.fill && !noFill && <path className="art-fill" d={a.fill.d} transform={mtx(a.fill)} fill={fill} />}
       <path className="art-line" d={a.line.d} transform={mtx(a.line)} fill={line} />
     </g>

@@ -28,10 +28,11 @@ export function GroupSymbol({ kind, colors = GROUP_COLORS[kind] || ['#7FE3FF'], 
         <circle cx="60" cy="60" r="10" fill={`url(#${id})`} stroke="none" />
         {[0, 1, 2].map((i) => <circle key={i} className="gs-ring" cx="60" cy="60" r="18" style={{ animationDelay: `${-i * 1.2}s` }} />)}
       </g>}
-      {kind === 'flows' && <g fill="none" stroke={`url(#${id})`} strokeWidth="5" strokeLinecap="round" strokeLinejoin="round">
-        <path className="gs-wave" d="M10 66 Q25 46 40 66 T70 66 T100 60" pathLength="1" />
-        <path d="M92 48 L106 60 L92 72" />
-        <path className="gs-wave2" d="M10 82 Q25 66 40 82 T70 82" strokeWidth="2.5" strokeOpacity="0.5" pathLength="1" />
+      {kind === 'flows' && <g fill="none" stroke={`url(#${id})`} strokeWidth="6.4" strokeLinecap="round" strokeLinejoin="round">
+        {/* Zing's corrected arrow (from her Figma file), scaled 2.4x */}
+        <path className="gs-wave" d="M18 80 C32.4 46.4 46.8 46.4 58.8 60.8 C70.8 75.2 82.8 80 99.6 41.6" pathLength="1" />
+        <path d="M82.8 45.2 L103.2 38 L105.6 58.4" />
+        <path className="gs-wave2" d="M14 98 C24 84 34 84 42 92 C50 100 58 102 68 92" strokeWidth="2.6" strokeOpacity="0.45" pathLength="1" />
       </g>}
       {kind === 'fields' && <g fill="none" stroke={`url(#${id})`} strokeWidth="3.4" strokeLinecap="round">
         <circle cx="60" cy="60" r="34" fill={`url(#${id}r)`} stroke="none" className="gs-glow" />
@@ -39,36 +40,32 @@ export function GroupSymbol({ kind, colors = GROUP_COLORS[kind] || ['#7FE3FF'], 
         <g className="gs-ring-h"><ellipse cx="60" cy="60" rx="44" ry="13" strokeOpacity="0.75" /></g>
         <circle cx="60" cy="60" r="7" fill={`url(#${id})`} stroke="none" />
       </g>}
-      {kind === 'think' && <g fill="none" stroke={`url(#${id})`} strokeWidth="3.4" strokeLinecap="round">
-        <circle cx="60" cy="60" r="34" fill={`url(#${id}r)`} stroke="none" className="gs-glow" />
-        <circle cx="42" cy="78" r="9" fill={`url(#${id})`} stroke="none" />
-        {[0, 1, 2].map((i) => <path key={i} className="gs-arc" d={`M${42 + 20 + i * 14} 78 A${20 + i * 14} ${20 + i * 14} 0 0 0 42 ${78 - 20 - i * 14}`} style={{ animationDelay: `${i * 0.35}s` }} />)}
+      {kind === 'think' && <g fill="none" stroke={`url(#${id})`} strokeWidth="3.6" strokeLinecap="round">
+        <circle cx="38" cy="82" r="24" fill={`url(#${id}r)`} stroke="none" className="gs-glow" />
+        <circle cx="38" cy="82" r="8" fill={`url(#${id})`} stroke="none" />
+        {[0, 1, 2].map((i) => <path key={i} className="gs-arc" d={`M${38 + 22 + i * 15} 82 A${22 + i * 15} ${22 + i * 15} 0 0 0 38 ${82 - 22 - i * 15}`} style={{ animationDelay: `${i * 0.35}s` }} />)}
       </g>}
-      {kind === 'say' && <g fill="none" stroke={`url(#${id})`} strokeWidth="3.4" strokeLinecap="round">
-        <circle cx="60" cy="60" r="34" fill={`url(#${id}r)`} stroke="none" className="gs-glow" />
-        <circle cx="30" cy="60" r="8" fill={`url(#${id})`} stroke="none" />
-        {[0, 1, 2].map((i) => { const r = 16 + i * 14; return <path key={i} className="gs-arc" d={`M${30 + r * 0.6} ${60 - r * 0.8} A${r} ${r} 0 0 1 ${30 + r * 0.6} ${60 + r * 0.8}`} style={{ animationDelay: `${i * 0.35}s` }} />; })}
+      {kind === 'say' && <g fill="none" stroke={`url(#${id})`} strokeWidth="3.6" strokeLinecap="round" strokeLinejoin="round">
+        {/* a speech bubble with a voice wave inside */}
+        <path d="M30 30 H90 Q102 30 102 42 V68 Q102 80 90 80 H58 L40 96 L43 80 H30 Q18 80 18 68 V42 Q18 30 30 30 Z" />
+        <path className="gs-wave" d="M30 55 Q37 41 44 55 T58 55 T72 55 T86 55 T92 55" strokeWidth="3" pathLength="1" />
       </g>}
-      {kind === 'surround' && <g fill="none" stroke={`url(#${id})`} strokeWidth="3.4" strokeLinecap="round" strokeLinejoin="round">
-        <circle cx="60" cy="60" r="34" fill={`url(#${id}r)`} stroke="none" className="gs-glow" />
+      {kind === 'surround' && <g fill="none" stroke={`url(#${id})`} strokeWidth="3.6" strokeLinecap="round" strokeLinejoin="round">
+        <defs><clipPath id={id + 'c'}><rect x="34" y="34" width="52" height="52" rx="8" /></clipPath></defs>
+        <circle cx="60" cy="60" r="24" fill={`url(#${id}r)`} stroke="none" className="gs-glow" clipPath={`url(#${id}c)`} />
         <rect x="34" y="34" width="52" height="52" rx="8" />
-        <circle className="gs-ring" cx="60" cy="60" r="18" />
-        <circle cx="60" cy="60" r="7" fill={`url(#${id})`} stroke="none" />
+        <g clipPath={`url(#${id}c)`}>{[0, 1].map((i) => <circle key={i} className="gs-ring" cx="60" cy="60" r="12" strokeWidth="2.6" style={{ animationDelay: `${-i * 1.6}s` }} />)}</g>
+        <circle cx="60" cy="60" r="6" fill={`url(#${id})`} stroke="none" />
       </g>}
       {kind === 'mindfulness' && <g fill="none" stroke={`url(#${id})`} strokeWidth="3.4" strokeLinecap="round" strokeLinejoin="round">
-        <circle cx="60" cy="60" r="34" fill={`url(#${id}r)`} stroke="none" className="gs-glow" />
         <path d="M60 86 Q44 66 60 42 Q76 66 60 86 Z" />
         <path d="M60 86 Q34 82 28 60 Q50 62 60 86 Z" strokeOpacity="0.8" />
         <path d="M60 86 Q86 82 92 60 Q70 62 60 86 Z" strokeOpacity="0.8" />
-        <circle className="gs-breath" cx="60" cy="28" r="6" fill={`url(#${id})`} stroke="none" />
       </g>}
       {kind === 'movement' && <g fill="none" stroke={`url(#${id})`} strokeWidth="3.4" strokeLinecap="round">
-        <circle cx="60" cy="60" r="34" fill={`url(#${id}r)`} stroke="none" className="gs-glow" />
         <path className="gs-wave" d="M60 60 C76 40 102 44 102 60 C102 76 76 80 60 60 C44 40 18 44 18 60 C18 76 44 80 60 60 Z" pathLength="1" />
-        <circle cx="60" cy="60" r="6" fill={`url(#${id})`} stroke="none" />
       </g>}
       {kind === 'sound' && <g fill="none" stroke={`url(#${id})`} strokeWidth="3.4" strokeLinecap="round">
-        <circle cx="60" cy="60" r="34" fill={`url(#${id}r)`} stroke="none" className="gs-glow" />
         <ellipse cx="60" cy="70" rx="30" ry="8" />
         <path d="M30 70 Q32 94 60 94 Q88 94 90 70" />
         {[0, 1].map((i) => <path key={i} className="gs-arc" d={`M${44 - i * 10} ${54 - i * 12} Q60 ${42 - i * 14} ${76 + i * 10} ${54 - i * 12}`} style={{ animationDelay: `${i * 0.5}s` }} />)}
@@ -172,7 +169,6 @@ export function SideNav() {
           </li>
         ))}
       </ol>
-      <p className="nav-here" aria-hidden="true"><span className="dot" />{st.title || ''}</p>
     </nav>
   );
 }

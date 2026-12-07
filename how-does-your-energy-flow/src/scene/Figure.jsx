@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef } from 'react';
 import { POSES, shapesFor, LANDMARKS } from '../lib/figure.js';
-import { Art } from './Art.jsx';
+import { Art, GLOW } from './Art.jsx';
 
 export const CREAM = '#F4F1EA';
 export const BODY = '#0E1546';
@@ -39,7 +39,7 @@ export default function Figure({ id, pose = 'stand', face = 'calm', fill = BODY,
   return (
     <g id={id} className="figure">
       <defs><g id={sid}>{shapes.map((s, i) => <Shape key={i} s={s} />)}</g></defs>
-      {glow && <use href={`#${sid}`} fill="none" stroke="#9FB0FF" strokeOpacity="0.16" strokeWidth="12" />}
+      {glow && GLOW.map(([w, o]) => <use key={w} href={`#${sid}`} fill="none" stroke="#9FB0FF" strokeOpacity={o} strokeWidth={w + 4} />)}
       <use href={`#${sid}`} fill="none" stroke={CREAM} strokeWidth="3.6" />
       <use href={`#${sid}`} fill={fill} stroke="none" />
       {face && <Face id={id} lm={lm} mood={face} />}
@@ -55,11 +55,13 @@ export const MOODS = {
 };
 
 export function Face({ id, lm, mood = 'calm' }) {
-  const m = MOODS[mood] || MOODS.calm, [[lx, ly], [rx, ry]] = [lm.eyes.l, lm.eyes.r], my = ly + 50;
+  // Real-face proportions on this head: brows just above the eyes, eyes near the middle,
+  // mouth about three quarters of the way down to the chin.
+  const m = MOODS[mood] || MOODS.calm, [[lx, ly], [rx, ry]] = [lm.eyes.l, lm.eyes.r], my = ly + 70, cx = (lx + rx) / 2;
   return (
     <g className="face" id={`${id}-face`} fill="none" stroke={CREAM} strokeWidth="2.6" strokeLinecap="round">
-      <path className="brow" d={`M${lx - 18} ${ly - 24 + m.brow} Q${lx} ${ly - 32} ${lx + 16} ${ly - 26 - m.brow}`} />
-      <path className="brow" d={`M${rx + 18} ${ry - 24 + m.brow} Q${rx} ${ry - 32} ${rx - 16} ${ry - 26 - m.brow}`} />
+      <path className="brow" d={`M${lx - 18} ${ly - 18 + m.brow} Q${lx} ${ly - 26} ${lx + 16} ${ly - 20 - m.brow}`} />
+      <path className="brow" d={`M${rx + 18} ${ry - 18 + m.brow} Q${rx} ${ry - 26} ${rx - 16} ${ry - 20 - m.brow}`} />
       {[[lx, ly, 'l'], [rx, ry, 'r']].map(([x, y, k]) => (
         <g key={k} className="eye" data-cx={x} data-cy={y}>
           <g className="eye-open" opacity={m.eyes === 'open' ? 1 : 0}>
@@ -69,7 +71,7 @@ export function Face({ id, lm, mood = 'calm' }) {
           <path className="eye-closed" d={`M${x - 12} ${y} Q${x} ${y + 8} ${x + 12} ${y}`} opacity={m.eyes === 'open' ? 0 : 1} />
         </g>
       ))}
-      <path className="mouth" d={`M${500 - 14} ${my} Q500 ${my + m.mouth} ${500 + 14} ${my}`} />
+      <path className="mouth" d={`M${cx - 14} ${my} Q${cx} ${my + m.mouth} ${cx + 14} ${my}`} />
     </g>
   );
 }
@@ -83,20 +85,26 @@ export function RigFigure({ id, pose = 'stand', rigRef, face = false }) {
   return (
     <g id={id} className="figure">
       <defs><g id={sid} ref={g}>{shapes.map((s, i) => <Shape key={i} s={s} />)}</g></defs>
-      <use href={`#${sid}`} fill="none" stroke="#9FB0FF" strokeOpacity="0.16" strokeWidth="12" />
-      <use href={`#${sid}`} fill="none" stroke={CREAM} strokeWidth="3.6" />
+      {GLOW.map(([w, o]) => <use key={w} href={`#${sid}`} fill="none" stroke="#9FB0FF" strokeOpacity={o} strokeWidth={w + 4} />)}
+      <use href={`#${sid}`} fill="none" stroke={CREAM} strokeWidth="4.2" />
       <use href={`#${sid}`} fill={BODY} stroke="none" />
       {face && <Face id={id} lm={LANDMARKS.stand} mood="calm" />}
     </g>
   );
 }
 
-// Moving meditation: Zing's four pose drawings stacked; the director crossfades between them.
-export const MOVE_POSES = [['stand', 'standFront'], ['tree', 'poseTree'], ['clouds', 'poseClouds'], ['sky', 'poseSky']];
+// Moving meditation: Zing's four pose drawings (line only, no fill), each with its own face.
+// eyes: where the eyes sit on that drawing's head (measured from the trace).
+export const MOVE_POSES = [['stand', 'standFront', 500, 176], ['tree', 'poseTree', 500, 202], ['clouds', 'poseClouds', 495, 220], ['sky', 'poseSky', 500, 195]];
 export function MoveFigure({ id }) {
   return (
     <g id={id} className="figure move-fig">
-      {MOVE_POSES.map(([p, k], n) => <Art key={p} k={k} className={`mpose mp-${p}`} style={{ opacity: n === 0 ? 1 : 0 }} />)}
+      {MOVE_POSES.map(([p, k, ex, ey], n) => (
+        <g key={p} className={`mpose mp-${p}`} style={{ opacity: n === 0 ? 1 : 0 }}>
+          <Art k={k} noFill />
+          <Face id={`${id}-${p}`} lm={{ eyes: { l: [ex - 30, ey], r: [ex + 30, ey] } }} mood="calm" />
+        </g>
+      ))}
     </g>
   );
 }

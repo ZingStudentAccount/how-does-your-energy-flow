@@ -54,6 +54,18 @@ export const groups = {
   fields: { name: 'Fields', line: 'Your energy surrounds you in fields.', tag: 'The energy around you', chapters: ['aura', 'torus', 'merkaba'] },
 };
 
+// The overview screens right after the Part Two and Part Three titles (mirroring "Three ways to map it").
+export const ways = {
+  two: {
+    title: 'Three everyday influences', lead: 'Your energy is shaped by what you think, what you say, and what surrounds you.',
+    items: [['think', 'Thoughts', 'The inner voice that steadies or stirs you'], ['say', 'Words', 'The vibration you send out and hear back'], ['surround', 'Surroundings', 'The spaces and people around you']],
+  },
+  three: {
+    title: 'Three ways to work with it', lead: 'You can tend your energy through stillness, through motion, and through sound.',
+    items: [['mindfulness', 'Mindfulness', 'Breath and attention that settle you'], ['movement', 'Movement', 'Slow motion that keeps energy moving'], ['sound', 'Frequency', 'Tones that tune body and mind']],
+  },
+};
+
 export const parts = {
   one: { kicker: 'Part One', title: 'Energy Within and Around You', short: 'Your Energy' },
   two: { kicker: 'Part Two', title: 'What Shapes Your Energy', short: 'What Shapes You' },
@@ -242,8 +254,8 @@ export const nav = [
   { key: 'intro', label: 'Intro' },
   { key: 'one', label: 'Your Energy', subs: [['centers', 'Centers', [['chakras', 'Chakras'], ['tree', 'Tree of Life']]], ['flows', 'Flows', [['meridians', 'Meridians'], ['kundalini', 'Kundalini']]], ['fields', 'Fields', [['aura', 'Aura'], ['torus', 'Torus'], ['merkaba', 'Mer-Ka-Ba']]]] },
   { key: 'two', label: 'What Shapes You', subs: [['think', 'Thoughts'], ['say', 'Words'], ['surround', 'Surroundings']] },
-  { key: 'three', label: 'Working With It', subs: [['mindfulness', 'Mindfulness'], ['movement', 'Movement'], ['sound', 'Sound']] },
-  { key: 'four', label: 'Connected' },
+  { key: 'three', label: 'Working With It', subs: [['mindfulness', 'Mindfulness'], ['movement', 'Movement'], ['sound', 'Frequency']] },
+  { key: 'four', label: 'Energy, Connected' },
 ];
 
 export const sources = [

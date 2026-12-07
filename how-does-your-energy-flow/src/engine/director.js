@@ -34,7 +34,7 @@ export function camFor(scene) {
 const section = (s) => document.querySelector(`.step[data-step="${director.steps[s].id}"]`);
 const slideEls = (sec, i) => [...sec.querySelectorAll('[data-slide]')].filter((e) => e.dataset.slide.split(' ').includes(String(i)));
 const persistEls = (sec) => [...sec.querySelectorAll('.anim:not([data-slide])')];
-export const LAYERS = ['fig-front', 'fig-back', 'fig-seated', 'fig-move', 'meridians', 'chakras', 'kundalini', 'tree', 'aura', 'torus', 'merkaba', 'brain', 'thoughts', 'profile', 'room', 'ribbons', 'meditate', 'breath', 'bowl'];
+export const LAYERS = ['fig-front', 'fig-back', 'fig-seated', 'fig-move', 'fig-rig', 'meridians', 'chakras', 'kundalini', 'tree', 'aura', 'torus', 'merkaba', 'brain', 'thoughts', 'profile', 'room', 'ribbons', 'meditate', 'breath', 'bowl'];
 
 function setLayers(tl, show, at = 0) {
   for (const l of LAYERS) {

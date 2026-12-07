@@ -2,15 +2,15 @@
 // `slides` = how many sideways slides it has (moved with the arrows).
 // `scene(i)` = camera + which layers show on slide i.  `fx` = special animation.
 import { gsap } from 'gsap';
-import { intro, groups, parts, chapters, shapes, practice, CHAPTER_COLORS, GROUP_COLORS, COLORS, nw } from '../content.js';
+import { intro, groups, parts, chapters, shapes, practice, ways, CHAPTER_COLORS, GROUP_COLORS, COLORS, nw } from '../content.js';
 import { CHAKRA_ORDER, snakeCtl, torusCtl, merkabaCtl, auraCtl, sefirotFor } from '../scene/layers.jsx';
 import { useState } from 'react';
 import { profileCtl, Wave, WAVE_MOODS } from '../scene/scenes2.jsx';
-import { LANDMARKS } from '../lib/figure.js';
+import { LANDMARKS, POSES, lerpPose } from '../lib/figure.js';
 import { MERIDIAN_COLORS } from '../lib/meridians.js';
 import { director, go, goId, applyCam } from './director.js';
 import { stageApi } from '../scene/Stage.jsx';
-import { heroCtl, introCtl, Hero, EnergyForms, Vibration, LifeForce, ThreeWays } from '../ui/hero.jsx';
+import { heroCtl, introCtl, Hero, EnergyForms, Vibration, LifeForce, ThreeWays, WaysRow } from '../ui/hero.jsx';
 import { GroupSymbol } from '../ui/ui.jsx';
 import { sound } from './sound.js';
 import Connected from '../ui/Connected.jsx';
@@ -25,16 +25,28 @@ const bold = (t) => t.split(/\*\*(.+?)\*\*/).map((x, i) => (i % 2 ? <strong key=
 const Crumb = ({ items, color }) => (
   <p className="crumb">{items.slice(0, -1).map((x) => <span key={x}>{x}<i aria-hidden="true"> · </i></span>)}<b style={{ color }}>{items[items.length - 1]}</b></p>
 );
+// Titles break where we choose, and the chapter symbol sits right after the shortest line
+// (e.g. "Qi & ◦" above "Meridians"), so it never floats far from the words.
+const TITLE_LINES = {
+  'Qi & Meridians': ['Qi &', 'Meridians'], 'Tree of Life': ['Tree', 'of Life'], 'Toroidal Field': ['Toroidal', 'Field'],
+  'What You Think': ['What You', 'Think'], 'What You Say': ['What', 'You Say'], 'What Surrounds You': ['What', 'Surrounds You'],
+  'Moving Meditation': ['Moving', 'Meditation'], 'Sound & Vibration': ['Sound &', 'Vibration'],
+};
+const TitleLines = ({ title, sym }) => {
+  const lines = TITLE_LINES[title] || [title];
+  const short = lines.reduce((m, l, i) => (l.length < lines[m].length ? i : m), 0);
+  return lines.map((l, i) => <span key={i} className="tl">{l}{i === short && sym}</span>);
+};
 const Head = ({ crumbs, color, title, lead, group, children }) => (
   <header className="head anim">
     <Crumb items={crumbs} color={color} />
-    <div className="head-title">{group && <GroupSymbol kind={group} colors={[color]} size={88} className="head-sym" />}<h2>{title}</h2></div>
+    <h2 className="head-title"><TitleLines title={title} sym={group && <GroupSymbol kind={group} colors={[color]} size={88} className="head-sym" />} /></h2>
     {lead && <p className="lead">{bold(nw(lead))}</p>}
     {children}
   </header>
 );
 export const Card = ({ slide, side = 'r', top = 'mid', color, kicker, title, children, delay, wide, className = '', label }) => (
-  <article className={`card glass anim scrollable pos-${side} top-${top} ${wide ? 'wide' : ''} ${className}`} data-slide={slide} data-delay={delay} style={{ '--c': color }} aria-label={label}>
+  <article className={`card glass anim pos-${side} top-${top} ${wide ? 'wide' : ''} ${className}`} data-slide={slide} data-delay={delay} style={{ '--c': color }} aria-label={label}>
     <span className="blob b1" aria-hidden="true" /><span className="blob b2" aria-hidden="true" />
     {kicker && <p className="kicker">{kicker}</p>}
     {title && <h3>{title}</h3>}
@@ -83,31 +95,15 @@ add({
   scene: () => ({ cam: { ...FULL, cy: -1400 }, show: [] }),
   fx: (i, tl, prev) => { if (prev === -1) tl.call(() => heroCtl.buzz(), null, 1.1); },
 });
-// One screen, timed: "Everything is energy" plays, then "Everything vibrates" takes over.
-// Coming back up from below, it plays in reverse (vibrates first, then energy).
-const ev = { t: null };
 add({
   id: 'energy', navTop: 'intro', navTarget: 'intro', loops: ['introEnergy'],
-  html: (
-    <div className="intro-row ev">
-      <div className="anim ev-stack">
-        <div className="intro-text ev-a"><p className="crumb">Intro</p><h2>{intro.energy.title}</h2><p className="lead">{nw(intro.energy.lead)}</p><p className="sub">{nw(intro.energy.sub)}</p></div>
-        <div className="intro-text ev-b"><p className="crumb">Intro</p><h2>{intro.vibration.title}</h2><p className="lead">{nw(intro.vibration.lead)}</p><p className="sub">{nw(intro.vibration.sub)}</p></div>
-      </div>
-      <div className="anim ev-stack"><div className="ev-a"><EnergyForms /></div><div className="ev-b"><Vibration /></div></div>
-    </div>
-  ),
+  html: <div className="intro-row"><div className="intro-text anim"><p className="crumb">Intro</p><h2>{intro.energy.title}</h2><p className="lead">{nw(intro.energy.lead)}</p><p className="sub">{nw(intro.energy.sub)}</p></div><div className="anim"><EnergyForms /></div></div>,
   scene: () => ({ cam: { ...FULL, cy: -1400 }, show: [] }),
-  fx: (i, tl, prev, { dir, d }) => {
-    ev.t?.kill();
-    const sec = '.step[data-step="energy"]', A = `${sec} .ev-a`, B = `${sec} .ev-b`;
-    const [first, second] = dir < 0 ? [B, A] : [A, B];
-    gsap.set(first, { autoAlpha: 1, y: 0 }); gsap.set(second, { autoAlpha: 0, y: 30 });
-    ev.t = gsap.timeline({ delay: 5.2 * d })
-      .to(first, { autoAlpha: 0, y: -30, duration: 0.6 * d, stagger: 0.05 })
-      .to(second, { autoAlpha: 1, y: 0, duration: 0.8 * d, stagger: 0.08 }, '-=0.15');
-  },
-  leave: () => ev.t?.kill(),
+});
+add({
+  id: 'vibration', navTop: 'intro',
+  html: <div className="intro-row"><div className="intro-text anim"><p className="crumb">Intro</p><h2>{intro.vibration.title}</h2><p className="lead">{nw(intro.vibration.lead)}</p><p className="sub">{nw(intro.vibration.sub)}</p></div><div className="anim"><Vibration /></div></div>,
+  scene: () => ({ cam: { ...FULL, cy: -1400 }, show: [] }),
 });
 add({
   id: 'life-force', navTop: 'intro',
@@ -391,9 +387,15 @@ groupStep('fields');
 const p2 = (sub) => ({ navTop: 'two', navSub: sub, color: COLORS.frequency });
 add({
   id: 'part-two', navTop: 'two', navTarget: 'two', title: parts.two.title, html: <PartDivider p={parts.two} />,
-  // mostly empty: just the top of the head peeking in from the bottom, a moment later
-  scene: () => ({ cam: { cx: 500, cy: 74 - 0.29 * 700, h: 700 }, camM: { cy: 74 - 0.3 * 800, h: 800, ay: 0.5 }, show: ['fig-front'], camAt: 0 }),
-  fx: (i, tl) => { face('open'); gsap.set('#L-fig-front', { autoAlpha: 0 }); tl.to('#L-fig-front', { autoAlpha: 1, duration: 0.8 }, 1.1); },
+  scene: () => ({ cam: { ...FULL, cy: -1400 }, show: [] }),
+});
+// Overview of Part Two: three influences, with the head peeking up from the bottom (eyes follow you)
+const PEEK = { cx: 500, cy: 74 + (0.5 - 0.74) * 520, h: 520 };
+add({
+  id: 'two-ways', navTop: 'two', title: ways.two.title,
+  html: <div className="intro-center ways-top"><div className="anim"><p className="crumb">{parts.two.short}</p><h2>{ways.two.title}</h2><p className="lead">{nw(ways.two.lead)}</p></div><div className="anim"><WaysRow items={ways.two.items} color={COLORS.frequency} /></div></div>,
+  scene: () => ({ cam: PEEK, camM: { ...PEEK, h: 520, cy: 74 + (0.5 - 0.72) * 520 }, show: ['fig-front'] }),
+  fx: () => { face('open'); },
 });
 {
   const s = shapes.think, color = COLORS.frequency, crumbs = [parts.two.short, 'Thoughts'];
@@ -410,14 +412,13 @@ add({
         ))}
       </>
     ),
-    scene: (i) => (i === 0 ? { cam: { cx: 500, cy: 330, h: 760, ay: 0.56 }, show: ['fig-front', 'brain'] }
-      : { cam: { cx: 500, cy: 230, h: 900, ax: i === 1 ? 0.64 : 0.36 }, camAt: 0.9, camDur: 1.2, show: ['fig-front', 'brain', 'thoughts'] }),
+    // shoulders-up and big from the start; the slides only slide sideways with the card
+    scene: (i) => ({ cam: { cx: 500, cy: 74 + (0.5 - 0.2) * 400, h: 400, ax: [0.62, 0.66, 0.34][i] }, camM: { cx: 500, cy: 220, h: 620, ax: 0.5, ay: 0.36 }, camAt: 0, camDur: 0.9, show: ['fig-front', 'brain', ...(i ? ['thoughts'] : [])] }),
     fx: (i, tl, prev, { d }) => {
       if (i === 0) { face('open', tl); $('#L-brain .brain')?.classList.remove('neg', 'pos'); return; }
-      if (prev === 0) tl.to(director.cam, { cx: 500, cy: 142, h: 230, ax: 0.5, ay: 0.5, duration: 0.9 * d, ease: 'power2.in', onUpdate: applyCam }, 0);
-      face(i === 1 ? 'tense' : 'smile', tl, 0.8);
-      tl.to('#L-thoughts .tw-neg', { opacity: i === 1 ? 1 : 0, duration: 0.6 }, 0.8); tl.to('#L-thoughts .tw-pos', { opacity: i === 2 ? 1 : 0, duration: 0.6 }, 0.8);
-      tl.call(() => { $('#L-brain .brain')?.classList.toggle('neg', i === 1); $('#L-brain .brain')?.classList.toggle('pos', i === 2); }, null, 0.8);
+      face(i === 1 ? 'tense' : 'smile', tl, 0.3);
+      tl.to('#L-thoughts .tw-neg', { opacity: i === 1 ? 1 : 0, duration: 0.6 }, 0.3); tl.to('#L-thoughts .tw-pos', { opacity: i === 2 ? 1 : 0, duration: 0.6 }, 0.3);
+      tl.call(() => { $('#L-brain .brain')?.classList.toggle('neg', i === 1); $('#L-brain .brain')?.classList.toggle('pos', i === 2); }, null, 0.3);
     },
   });
 }
@@ -438,7 +439,8 @@ add({
         </Card>
       </>
     ),
-    scene: (i) => (i === 0 ? { cam: { cx: 540, cy: 300, h: 980, ax: 0.62, ay: 0.56 }, camM: { ax: 0.5, h: 1100 }, show: ['profile'] } : { cam: { cx: 560, cy: 300, h: 1060, ax: 0.36, ay: 0.58 }, camM: { ax: 0.5, h: 1200, ay: 0.3 }, camDur: 1.8, show: ['profile'] }),
+    // big profile, the head's top near the top of the screen and the chest running off the bottom
+    scene: (i) => ({ cam: i === 0 ? { cx: 645, cy: 100 + (0.5 - 0.11) * 620, h: 620, ax: 0.62 } : { cx: 645, cy: 100 + (0.5 - 0.16) * 740, h: 740, ax: 0.43 }, camM: { cx: 640, cy: 330, h: 900, ax: 0.5, ay: 0.4 }, camAt: 0, camDur: 1, show: ['profile'] }),
     fx: (i, tl, prev, { d }) => {
       gsap.to(profileCtl, { mood: moods[i], duration: 0.8 });
       if (i === 4) sayTry.reset?.();
@@ -448,7 +450,8 @@ add({
 {
   const s = shapes.surround, color = COLORS.frequency, crumbs = [parts.two.short, 'Surroundings'];
   const Y = 2000;
-  const cams = [{ cx: 500, cy: 520 + Y, h: 1150 }, { cx: 330, cy: 580 + Y, h: 700, ax: 0.36 }, { cx: 740, cy: 450 + Y, h: 720, ax: 0.62 }, { cx: 420, cy: 470 + Y, h: 1000, ax: 0.38 }];
+  // overview · clutter close-up (people out of view) · the doorway and the tense people · the calm room
+  const cams = [{ cx: 560, cy: 470 + Y, h: 1200, ax: 0.68 }, { cx: 300, cy: 660 + Y, h: 500, ax: 0.44 }, { cx: 720, cy: 420 + Y, h: 720, ax: 0.66 }, { cx: 480, cy: 450 + Y, h: 1000, ax: 0.4 }];
   add({
     id: 'surround', ...p2('surround'), navTarget: 'surround', title: s.title, slides: 4, slideLabels: ['Overview', s.clutter[0], s.people[0], s.calm[0]],
     html: (
@@ -463,11 +466,14 @@ add({
     fx: (i, tl, prev, { d }) => {
       if (prev === -1 && i === 0) tl.fromTo(director.cam, { h: 1700 }, { h: 1150, duration: 2 * d, ease: 'power2.out', onUpdate: applyCam }, 0.1);
       const calm = i === 3, fist = i === 2;
+      tl.to('#L-room .pov-person', { y: i === 1 ? 260 : 0, duration: 1.2, ease: 'power2.inOut' }, 0);
       tl.to('#L-room .clutter', { autoAlpha: calm ? 0 : 1, duration: 0.8 }, 0.3);
-      tl.to('#L-room .tense, #L-room .angry', { autoAlpha: calm ? 0 : 1, duration: 0.7 }, 0.2);
+      tl.to('#L-room .tense, #L-room .angry', { autoAlpha: calm || i === 1 ? 0 : 1, duration: 0.7 }, 0.2);
       tl.to('#L-room .door-open', { autoAlpha: calm ? 0 : 1, duration: 0.5 }, calm ? 0.7 : 0.1);
       tl.to('#L-room .door-shut', { opacity: calm ? 1 : 0, duration: 0.5 }, calm ? 0.8 : 0);
-      tl.to('#L-room .calm, #L-room .calm-view', { autoAlpha: calm ? 1 : 0, duration: 1 }, calm ? 1 : 0);
+      tl.to('#L-room .calm, #L-room .calm-view, #L-room .curtains-open', { autoAlpha: calm ? 1 : 0, duration: 1 }, calm ? 1 : 0);
+      tl.to('#L-room .curtains-shut', { autoAlpha: calm ? 0 : 1, duration: 0.8 }, calm ? 0.5 : 0);
+      tl.to('#L-room .pic-tilt', { autoAlpha: calm ? 0 : 1, rotation: calm ? 8 : 0, svgOrigin: '576 2308', duration: 0.6 }, calm ? 0.9 : 0); tl.fromTo('#L-room .pic-straight', { rotation: calm ? -8 : 0 }, { autoAlpha: calm ? 1 : 0, rotation: 0, svgOrigin: '576 2308', duration: 0.9, ease: 'back.out(1.6)' }, calm ? 1.0 : 0);
       // tense company: the fist comes up and shakes
       tl.to('#L-room .angry-up', { opacity: fist ? 1 : 0, duration: 0.25 }, 0.6); tl.to('#L-room .angry-down', { opacity: fist ? 0 : 1, duration: 0.25 }, 0.6);
       $('#L-room .angry-up')?.classList.toggle('shake', fist);
@@ -478,6 +484,11 @@ add({
 /* ----- Part Three ----- */
 const p3 = (sub) => ({ navTop: 'three', navSub: sub, color: COLORS.practice });
 add({ id: 'part-three', navTop: 'three', navTarget: 'three', title: parts.three.title, html: <PartDivider p={parts.three} />, scene: () => ({ cam: { ...FULL, cy: -1400 }, show: [] }) });
+add({
+  id: 'three-ways-work', navTop: 'three', title: ways.three.title,
+  html: <div className="intro-center"><div className="anim"><p className="crumb">{parts.three.short}</p><h2>{ways.three.title}</h2><p className="lead">{nw(ways.three.lead)}</p></div><div className="anim"><WaysRow items={ways.three.items} color={COLORS.practice} /></div></div>,
+  scene: () => ({ cam: { ...FULL, cy: -1400 }, show: [] }),
+});
 export const mindCtl = { focus: 'spine', breathing: null, auto: true };
 {
   const m = practice.mindfulness, color = COLORS.practice, crumbs = [parts.three.short, 'Mindfulness'];
@@ -515,7 +526,7 @@ export const mindCtl = { focus: 'spine', breathing: null, auto: true };
         <p className="breath-lbl r anim" data-slide="2" data-b="out">Breathe out</p>
       </>
     ),
-    scene: (i) => ({ cam: { cx: 500, cy: 690, h: i === 0 ? 1450 : i === 2 ? 1800 : 1500, ax: i === 0 ? 0.5 : 0.34, ay: i === 2 ? 0.54 : 0.47 }, camM: { ax: 0.5, h: i === 2 ? 2200 : 1700, ay: i === 2 ? 0.42 : 0.4 }, show: ['fig-seated', ...(i === 1 ? ['meditate'] : []), ...(i === 2 ? ['breath'] : [])] }),
+    scene: (i) => ({ cam: { cx: 500, cy: i === 2 ? 541 : 525, h: i === 2 ? 1650 : 1500, ax: i === 0 ? 0.5 : 0.34 }, camM: { ax: 0.5, h: i === 2 ? 2200 : 1700, ay: i === 2 ? 0.42 : 0.4 }, show: ['fig-seated', ...(i === 1 ? ['meditate'] : []), ...(i === 2 ? ['breath'] : [])] }),
     fx: (i) => {
       clearInterval(mindCtl.cycle); autoBreath(false); idle(i !== 2);
       if (i === 1) { setFocus(mindCtl.focus); mindCtl.cycle = setInterval(() => { if (!mindCtl.auto) return; const o = ['spine', 'center', 'mantra']; setFocus(o[(o.indexOf(mindCtl.focus) + 1) % 3]); }, 5000); }
@@ -525,16 +536,27 @@ export const mindCtl = { focus: 'spine', breathing: null, auto: true };
     leave: () => { clearInterval(mindCtl.cycle); autoBreath(false); breathe(false); idle(false); },
   });
 }
-export const moveCtl = { t: 0, tl: null, cur: 'stand' };
+export const moveCtl = { t: 0, tw: null, cur: 'stand' };
 {
   const mv = practice.movement, color = COLORS.practice, crumbs = [parts.three.short, 'Movement'];
   const order = ['stand', ...mv.poses.map((p) => p[0])];
-  // Flow between Zing's pose drawings: the old pose sinks and fades while the new one rises into place.
-  const showPose = (k, dur = 1.3) => {
-    if (k === moveCtl.cur) return;
-    const out = `#fig-move .mp-${moveCtl.cur}`, inn = `#fig-move .mp-${k}`;
-    gsap.to(out, { opacity: 0, y: 14, duration: dur * 0.7, ease: 'sine.in', overwrite: 'auto' });
-    gsap.fromTo(inn, { opacity: 0, y: -10 }, { opacity: 1, y: 0, duration: dur, delay: dur * 0.25, ease: 'sine.out', overwrite: 'auto' });
+  // Overview: the body actually moves, flowing from pose to pose (holding each one briefly).
+  const flow = () => {
+    const rig = stageApi.moveRig.current; if (!rig) return;
+    moveCtl.tw?.kill();
+    const seq = [...order, 'stand'];
+    const tl = gsap.timeline({ repeat: -1 });
+    for (let k = 0; k < seq.length - 1; k++) {
+      const a = POSES[seq[k]], b = POSES[seq[k + 1]];
+      const o = { t: 0 };
+      tl.to(o, { t: 1, duration: 2.2, ease: 'sine.inOut', onUpdate: () => rig.set(lerpPose(a, b, o.t)) }, `+=${k === 0 ? 0.4 : 1.1}`);
+    }
+    moveCtl.tw = tl;
+  };
+  // Each practice slide: that practice's drawing, holding the pose with a slow breath.
+  const showPose = (k) => {
+    gsap.to('#fig-move .mpose', { opacity: 0, duration: 0.5, overwrite: true });
+    gsap.to(`#fig-move .mp-${k}`, { opacity: 1, duration: 0.8, delay: 0.25, overwrite: true });
     moveCtl.cur = k;
   };
   add({
@@ -543,19 +565,18 @@ export const moveCtl = { t: 0, tl: null, cur: 'stand' };
       <>
         <Head crumbs={crumbs} color={color} title={mv.title} lead={mv.lead} group="movement" />
         {mv.poses.map(([k, practiceName, pose, text, origin, col], n) => (
-          <Card key={k} slide={String(n + 1)} side="r" top="mid" wide color={col} kicker={`${origin} · Pose shown: ${pose}`} title={practiceName} className="big-title"><p>{nw(text)}</p></Card>
+          <Card key={k} slide={String(n + 1)} side="r" top="mid" color={col} kicker={`${origin} · Pose shown: ${pose}`} title={practiceName} className="big-title tall"><p>{nw(text)}</p></Card>
         ))}
       </>
     ),
-    scene: (i) => ({ cam: { cx: 500, cy: 740, h: i === 0 ? 1950 : 2300, ax: i === 0 ? 0.52 : 0.4, ay: i === 0 ? 0.52 : 0.56 }, camM: { ax: 0.5, h: 2100 }, show: ['fig-move', 'ribbons'] }),
+    scene: (i) => ({ cam: { cx: 500, cy: 720, h: i === 0 ? 2050 : 2350, ax: i === 0 ? 0.55 : 0.42, ay: i === 0 ? 0.52 : 0.55 }, camM: { ax: 0.5, h: 2200 }, show: [i === 0 ? 'fig-rig' : 'fig-move', 'ribbons'] }),
     fx: (i) => {
-      clearInterval(moveCtl.tl);
-      // a slow, steady breath in whichever pose is showing
-      gsap.to('#fig-move', { scale: 1.012, svgOrigin: '500 1470', duration: 2.6, yoyo: true, repeat: -1, ease: 'sine.inOut', overwrite: 'auto' });
-      if (i === 0) { let n = order.indexOf(moveCtl.cur); moveCtl.tl = setInterval(() => { n = (n + 1) % order.length; showPose(order[n]); }, 3600); }
+      moveCtl.tw?.kill();
+      if (i === 0) { stageApi.moveRig.current?.set(POSES.stand); flow(); }
       else showPose(order[i]);
+      gsap.to('#fig-move', { scale: 1.012, svgOrigin: '500 1470', duration: 2.6, yoyo: true, repeat: -1, ease: 'sine.inOut', overwrite: 'auto' });
     },
-    leave: () => { clearInterval(moveCtl.tl); gsap.killTweensOf('#fig-move'); },
+    leave: () => { moveCtl.tw?.kill(); gsap.killTweensOf('#fig-move'); },
   });
 }
 {
@@ -583,7 +604,7 @@ export const moveCtl = { t: 0, tl: null, cur: 'stand' };
         <Card slide="2" side="r" top="mid" color={color} title={s.study[0]} className="big-title"><p>{nw(s.study[1])}</p><p className="fine">Goldsby et al., 2017, Journal of Evidence-Based Complementary & Alternative Medicine.</p></Card>
       </>
     ),
-    scene: (i) => ({ cam: { cx: 500, cy: 800, h: 1250, ax: i === 0 ? 0.5 : 0.4 }, camM: { ax: 0.5, h: 1450 }, show: ['fig-seated', 'bowl'] }),
+    scene: (i) => ({ cam: { cx: 500, cy: 228 + 0.3 * 1500, h: 1500, ax: i === 0 ? 0.5 : 0.38 }, camM: { ax: 0.5, h: 1700 }, show: ['fig-seated', 'bowl'] }),
     fx: (i, tl) => { stageApi.onBowl = strike; if (!director.mobile) tl.to('.bowl-hint', { left: i === 0 ? '50%' : '40%', duration: 1.15, ease: 'power2.inOut' }, 0); },
     leave: () => { stageApi.onBowl = null; },
   });
