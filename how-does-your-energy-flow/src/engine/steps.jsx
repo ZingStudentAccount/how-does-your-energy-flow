@@ -7,6 +7,7 @@ import { CHAKRA_ORDER, snakeCtl, torusCtl, merkabaCtl, auraCtl, sefirotFor } fro
 import { useState } from 'react';
 import { profileCtl, Wave, WAVE_MOODS } from '../scene/scenes2.jsx';
 import { LANDMARKS, POSES, lerpPose } from '../lib/figure.js';
+import { playFlip } from '../scene/Figure.jsx';
 import { MERIDIAN_COLORS } from '../lib/meridians.js';
 import { director, go, goId, applyCam } from './director.js';
 import { stageApi } from '../scene/Stage.jsx';
@@ -451,7 +452,8 @@ add({
   const s = shapes.surround, color = COLORS.frequency, crumbs = [parts.two.short, 'Surroundings'];
   const Y = 2000;
   // overview · clutter close-up (people out of view) · the doorway and the tense people · the calm room
-  const cams = [{ cx: 560, cy: 470 + Y, h: 1200, ax: 0.68 }, { cx: 300, cy: 660 + Y, h: 500, ax: 0.44 }, { cx: 720, cy: 420 + Y, h: 720, ax: 0.66 }, { cx: 480, cy: 450 + Y, h: 1000, ax: 0.4 }];
+  // overview · clutter close-up · the doorway and the tense people · the calm room, zoomed in close
+  const cams = [{ cx: 560, cy: 470 + Y, h: 1200, ax: 0.68 }, { cx: 300, cy: 660 + Y, h: 500, ax: 0.44 }, { cx: 720, cy: 420 + Y, h: 720, ax: 0.66 }, { cx: 560, cy: 345 + Y, h: 680, ax: 0.67 }];
   add({
     id: 'surround', ...p2('surround'), navTarget: 'surround', title: s.title, slides: 4, slideLabels: ['Overview', s.clutter[0], s.people[0], s.calm[0]],
     html: (
@@ -459,14 +461,24 @@ add({
         <Head crumbs={crumbs} color={color} title={s.title} lead={s.lead} group="surround" />
         <Card slide="1" side="r" top="mid" color="#FFAA3D" title={s.clutter[0]} className="big-title"><p>{nw(s.clutter[1])}</p><Wave mood={-1} w={300} h={44} /></Card>
         <Card slide="2" side="l" top="mid" color="#FF6B5E" title={s.people[0]} className="big-title"><p>{nw(s.people[1])}</p><Wave mood={-2} w={300} h={44} /></Card>
-        <Card slide="3" side="r" top="mid" color={COLORS.practice} title={s.calm[0]} className="big-title"><p>{nw(s.calm[1])}</p><Wave mood={2} w={300} h={44} /></Card>
+        <Card slide="3" side="l" top="lo" color={COLORS.practice} title={s.calm[0]} className="big-title"><p>{nw(s.calm[1])}</p><Wave mood={2} w={300} h={44} /></Card>
       </>
     ),
     scene: (i) => ({ cam: cams[i], camM: { ...cams[i], ax: 0.5, h: cams[i].h * 1.3 }, show: ['room'] }),
     fx: (i, tl, prev, { d }) => {
       if (prev === -1 && i === 0) tl.fromTo(director.cam, { h: 1700 }, { h: 1150, duration: 2 * d, ease: 'power2.out', onUpdate: applyCam }, 0.1);
       const calm = i === 3, fist = i === 2;
-      tl.to('#L-room .pov-person', { y: i === 1 ? 260 : 0, duration: 1.2, ease: 'power2.inOut' }, 0);
+      {
+        // the back of the head stays at its usual size and spot while the room zooms in around it
+        const c0 = cams[0], c = cams[i], k = c.h / c0.h;
+        const W = innerWidth, H = innerHeight, s0 = H / c0.h, s1 = H / c.h;
+        // where the head's bottom-centre (500, 3010) sits on screen in the overview…
+        const sx = W * (c0.ax ?? 0.5) + (500 - c0.cx) * s0, sy = H / 2 + (3010 - c0.cy) * s0;
+        // …and the world point under that same screen spot now
+        const wx = c.cx + (sx - W * (c.ax ?? 0.5)) / s1, wy = c.cy + (sy - H / 2) / s1;
+        const keep = i === 3;
+        tl.to('#L-room .pov-person', { scale: keep ? k : 1, x: keep ? wx - 500 : 0, y: keep ? wy - 3010 : i === 1 ? 260 : 0, svgOrigin: '500 3010', duration: 1.2, ease: 'power2.inOut' }, 0);
+      }
       tl.to('#L-room .clutter', { autoAlpha: calm ? 0 : 1, duration: 0.8 }, 0.3);
       tl.to('#L-room .tense, #L-room .angry', { autoAlpha: calm || i === 1 ? 0 : 1, duration: 0.7 }, 0.2);
       tl.to('#L-room .door-open', { autoAlpha: calm ? 0 : 1, duration: 0.5 }, calm ? 0.7 : 0.1);
@@ -555,8 +567,9 @@ export const moveCtl = { t: 0, tw: null, cur: 'stand' };
   };
   // Each practice slide: that practice's drawing, holding the pose with a slow breath.
   const showPose = (k) => {
-    gsap.to('#fig-move .mpose', { opacity: 0, duration: 0.5, overwrite: true });
-    gsap.to(`#fig-move .mp-${k}`, { opacity: 1, duration: 0.8, delay: 0.25, overwrite: true });
+    if (k === moveCtl.cur) { gsap.to(`#fig-move .mp-${k}`, { opacity: 1, duration: 0.6, overwrite: true }); return; }
+    gsap.to(`#fig-move .mpose:not(.mp-${k})`, { opacity: 0, duration: 1.1, ease: 'sine.inOut', overwrite: true });
+    gsap.to(`#fig-move .mp-${k}`, { opacity: 1, duration: 1.1, ease: 'sine.inOut', overwrite: true });
     moveCtl.cur = k;
   };
   add({
@@ -569,14 +582,16 @@ export const moveCtl = { t: 0, tw: null, cur: 'stand' };
         ))}
       </>
     ),
-    scene: (i) => ({ cam: { cx: 500, cy: 720, h: i === 0 ? 2050 : 2350, ax: i === 0 ? 0.55 : 0.42, ay: i === 0 ? 0.52 : 0.55 }, camM: { ax: 0.5, h: 2200 }, show: [i === 0 ? 'fig-rig' : 'fig-move', 'ribbons'] }),
+    // the figure sits near the middle and stays the same size relative to the screen height on any display
+    scene: (i) => ({ cam: { cx: 500, cy: 730, h: 1950, ax: i === 0 ? 0.56 : 0.46, ay: 0.53 }, camM: { ax: 0.5, h: 2200 }, show: [i === 0 ? 'fig-rig' : 'fig-move', 'ribbons'] }),
     fx: (i) => {
-      moveCtl.tw?.kill();
-      if (i === 0) { stageApi.moveRig.current?.set(POSES.stand); flow(); }
-      else showPose(order[i]);
+      moveCtl.tw?.kill(); clearInterval(moveCtl.cycle);
+      // overview: the flipbook of Zing's drawings moving through all three practices
+      playFlip(document.getElementById('fig-rig'), i === 0);
+      if (i > 0) showPose(order[i]);
       gsap.to('#fig-move', { scale: 1.012, svgOrigin: '500 1470', duration: 2.6, yoyo: true, repeat: -1, ease: 'sine.inOut', overwrite: 'auto' });
     },
-    leave: () => { moveCtl.tw?.kill(); gsap.killTweensOf('#fig-move'); },
+    leave: () => { moveCtl.tw?.kill(); clearInterval(moveCtl.cycle); playFlip(document.getElementById('fig-rig'), false); gsap.killTweensOf('#fig-move'); },
   });
 }
 {

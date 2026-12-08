@@ -32,7 +32,8 @@ export function GroupSymbol({ kind, colors = GROUP_COLORS[kind] || ['#7FE3FF'], 
         {/* Zing's corrected arrow (from her Figma file), scaled 2.4x */}
         <path className="gs-wave" d="M18 80 C32.4 46.4 46.8 46.4 58.8 60.8 C70.8 75.2 82.8 80 99.6 41.6" pathLength="1" />
         <path d="M82.8 45.2 L103.2 38 L105.6 58.4" />
-        <path className="gs-wave2" d="M14 98 C24 84 34 84 42 92 C50 100 58 102 68 92" strokeWidth="2.6" strokeOpacity="0.45" pathLength="1" />
+        {/* the echo underneath: the same curve, smaller, so both lines share one angle */}
+        <path className="gs-wave2" d="M18 80 C32.4 46.4 46.8 46.4 58.8 60.8 C70.8 75.2 82.8 80 99.6 41.6" transform="translate(8 54) scale(0.5)" strokeWidth="5.2" strokeOpacity="0.45" pathLength="1" />
       </g>}
       {kind === 'fields' && <g fill="none" stroke={`url(#${id})`} strokeWidth="3.4" strokeLinecap="round">
         <circle cx="60" cy="60" r="34" fill={`url(#${id}r)`} stroke="none" className="gs-glow" />
@@ -59,8 +60,9 @@ export function GroupSymbol({ kind, colors = GROUP_COLORS[kind] || ['#7FE3FF'], 
       </g>}
       {kind === 'mindfulness' && <g fill="none" stroke={`url(#${id})`} strokeWidth="3.4" strokeLinecap="round" strokeLinejoin="round">
         <path d="M60 86 Q44 66 60 42 Q76 66 60 86 Z" />
-        <path d="M60 86 Q34 82 28 60 Q50 62 60 86 Z" strokeOpacity="0.8" />
-        <path d="M60 86 Q86 82 92 60 Q70 62 60 86 Z" strokeOpacity="0.8" />
+        {/* the two side petals open and close slowly, like breathing */}
+        <path className="gs-petal-l" d="M60 86 Q34 82 28 60 Q50 62 60 86 Z" strokeOpacity="0.8" />
+        <path className="gs-petal-r" d="M60 86 Q86 82 92 60 Q70 62 60 86 Z" strokeOpacity="0.8" />
       </g>}
       {kind === 'movement' && <g fill="none" stroke={`url(#${id})`} strokeWidth="3.4" strokeLinecap="round">
         <path className="gs-wave" d="M60 60 C76 40 102 44 102 60 C102 76 76 80 60 60 C44 40 18 44 18 60 C18 76 44 80 60 60 Z" pathLength="1" />
@@ -136,6 +138,7 @@ export function SideNav() {
   const [cur, setCur] = useState(director.cur);
   const [edge, setEdge] = useState(false);
   const [collapsed, setCollapsed] = useState(false);
+  const navRef = useRef();
   useEffect(() => director.subscribe(setCur), []);
   useEffect(() => {
     const m = (e) => setEdge(e.clientX < 30);
@@ -145,10 +148,15 @@ export function SideNav() {
   const onHero = cur.s === 0;
   const activeTop = st.navTop, activeSub = st.navSub, activeCh = (st.id || '').replace(/-close$/, '');
   const col = st.color || (activeSub && GROUP_COLORS[activeSub]?.[0]) || '#DCE4FF';
-  const jump = (k) => { setCollapsed(true); const target = director.steps.findIndex((x) => x.navTarget === k); if (target >= 0) go(target); };
-  const jumpCh = (k) => { setCollapsed(true); goId(k); };
+  // after you jump somewhere, the menu tucks itself away (and lets go of focus so it can't stay stuck open)
+  const fold = () => {
+    clearTimeout(SideNav.t);
+    SideNav.t = setTimeout(() => { if (navRef.current?.contains(document.activeElement)) document.activeElement.blur(); setCollapsed(true); }, 3000);
+  };
+  const jump = (k) => { fold(); const target = director.steps.findIndex((x) => x.navTarget === k); if (target >= 0) go(target); };
+  const jumpCh = (k) => { fold(); goId(k); };
   return (
-    <nav className={`sidenav ${onHero && !edge ? 'hidden' : ''} ${collapsed ? 'collapsed' : ''}`} aria-label="Sections" style={{ '--c': col }} onPointerLeave={() => setCollapsed(false)}>
+    <nav className={`sidenav ${onHero && !edge ? 'hidden' : ''} ${collapsed ? 'collapsed' : ''}`} aria-label="Sections" style={{ '--c': col }} ref={navRef} onPointerLeave={() => { setCollapsed(false); if (navRef.current?.contains(document.activeElement)) document.activeElement.blur(); }}>
       <ol>
         {nav.map((n) => (
           <li key={n.key} className={activeTop === n.key ? 'active' : ''}>

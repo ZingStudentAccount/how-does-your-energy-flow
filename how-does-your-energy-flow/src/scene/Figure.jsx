@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef } from 'react';
 import { POSES, shapesFor, LANDMARKS } from '../lib/figure.js';
 import { Art, GLOW } from './Art.jsx';
+import FRAMES from '../lib/move-frames.json';
 
 export const CREAM = '#F4F1EA';
 export const BODY = '#0E1546';
@@ -32,7 +33,7 @@ export default function Figure({ id, pose = 'stand', face = 'calm', fill = BODY,
   const artKey = pose === 'seated' ? 'seated' : pose === 'stand' ? (/back/.test(id) ? 'standBack' : 'standFront') : null;
   if (artKey) return (
     <g id={id} className="figure">
-      <Art k={artKey} fill={fill} glow={glow} />
+      <Art k={artKey} glow={glow} noFill />
       {face && <Face id={id} lm={lm} mood={face} />}
     </g>
   );
@@ -107,4 +108,32 @@ export function MoveFigure({ id }) {
       ))}
     </g>
   );
+}
+
+// Moving meditation overview: Zing's 41 drawings played as a flipbook (stand → tree → cloud hands → lifting the sky → stand).
+// Each frame is a traced drawing; frames cross-fade for a fraction of a second so the motion reads smoothly.
+export const flipCtl = { t: null, n: 0 };
+export function FlipFigure({ id }) {
+  return (
+    <g id={id} className="figure flip-fig">
+      <g className="flip-frames">
+        {FRAMES.map((f, n) => <path key={n} className="mf" d={f.d} transform={`matrix(${f.m.join(' ')})`} fill={CREAM} style={{ opacity: n === 0 ? 1 : 0 }} />)}
+      </g>
+      <g className="flip-face"><Face id={`${id}-face`} lm={LANDMARKS.stand} mood="calm" /></g>
+    </g>
+  );
+}
+export function playFlip(root, on) {
+  clearTimeout(flipCtl.t);
+  const frames = root?.querySelectorAll('.mf'), face = root?.querySelector('.flip-face');
+  if (!frames?.length) return;
+  const show = (n) => {
+    frames.forEach((el, i) => { el.style.opacity = i === n ? 1 : 0; });
+    const f = FRAMES[n];
+    face.setAttribute('transform', `translate(${(f.eye[0] - 500).toFixed(1)} ${(f.eye[1] - 176).toFixed(1)})`);
+    face.style.opacity = f.noface ? 0 : 1;
+  };
+  if (!on) { flipCtl.n = 0; show(0); return; }
+  const step = () => { show(flipCtl.n); const hold = FRAMES[flipCtl.n].hold; flipCtl.n = (flipCtl.n + 1) % FRAMES.length; flipCtl.t = setTimeout(step, hold * 1000); };
+  step();
 }

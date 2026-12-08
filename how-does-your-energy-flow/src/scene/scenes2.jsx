@@ -101,10 +101,29 @@ function ring(cx, cy, r, jag, ph) {
    of the traced outline are gently rotated open around the jaw hinge each frame, so nothing swaps or jumps. */
 export const profileCtl = { mood: 0, talk: 1, fast: 0 };
 const MOUTH = [790, 392];
+// Each face: the traced outline is hidden inside a small box around the lips, and re-drawn there as
+// two simple lip lines. Opening the mouth rotates the lower lip (and the chin/jaw below it) around the jaw hinge,
+// so the lips really part instead of the whole drawing swapping.
 const JAW = {
-  profCalm: { hinge: [650, 330], lip: 386 },
-  profAngry: { hinge: [650, 330], lip: 398 },
+  profCalm: {
+    hinge: [650, 330], lip: 395, box: [744, 367, 44, 31],
+    upper: [[773, 366], [776.5, 371.5], [771, 376.5], [760, 378], [749, 378.6]],
+    lower: [[749, 378.6], [762, 379.2], [771, 380], [775.5, 384.5], [772, 392], [765.5, 398]], corner: 749,
+  },
+  profAngry: {
+    hinge: [650, 330], lip: 407, box: [716, 386, 76, 23],
+    upper: [[731, 386.2], [724, 389]],
+    lower: [[724, 389], [745, 389.5], [765, 391.5], [779, 395.5], [782.5, 399.5], [777, 405.5], [774.5, 409]], corner: 724,
+  },
 };
+const lipD = (pts) => 'M' + pts.map((q) => q[0].toFixed(1) + ' ' + q[1].toFixed(1)).join(' L');
+function rotLower(J, ang) {
+  const [hx, hy] = J.hinge;
+  return J.lower.map(([x, y]) => {
+    const w = sstep((x - J.corner) / 16), a = ang * w, dx = x - hx, dy = y - hy;
+    return [hx + dx * Math.cos(a) - dy * Math.sin(a), hy + dx * Math.sin(a) + dy * Math.cos(a)];
+  });
+}
 const parseD = (dw) => dw.split(/(?=[MLCZ])/).map((seg) => [seg[0], seg.slice(1).trim() ? seg.slice(1).trim().split(/\s+/).map(Number) : []]);
 const sstep = (t) => (t <= 0 ? 0 : t >= 1 ? 1 : t * t * (3 - 2 * t));
 function jawPath(segs, { hinge: [hx, hy], lip }, ang) {
@@ -129,6 +148,7 @@ export function Profile() {
     const faces = ['profCalm', 'profAngry'].map((k) => ({
       k, el: g.querySelector(`.pf-${k}`), segL: parseD(ART[k].line.dw), segF: parseD(ART[k].fill.dw),
       line: g.querySelector(`.pf-${k} .pl`), fill: g.querySelector(`.pf-${k} .pf`), glows: g.querySelectorAll(`.pf-${k} .pg`),
+      lipLo: g.querySelector(`.pf-${k} .lip-lo`),
     }));
     let shown = null;
     const at = (m) => { const lo = Math.max(-2, Math.min(1, Math.floor(m))), t = m - lo, A = WAVE_MOODS[lo].ring, B = WAVE_MOODS[lo + 1].ring; return { gap: A.gap + (B.gap - A.gap) * t, speed: A.speed + (B.speed - A.speed) * t, wob: A.wob + (B.wob - A.wob) * t, width: A.width + (B.width - A.width) * t, color: mixHex(WAVE_MOODS[lo].color, WAVE_MOODS[lo + 1].color, t) }; };
@@ -141,9 +161,10 @@ export function Profile() {
       const open = reduce ? 0 : talking * Math.max(0, 0.6 * Math.sin(T * 7.5 * rate) + 0.4 * Math.sin(T * 4.3 * rate + 1));
       for (const f of faces) {
         if (f.k !== shown && f.el.style.opacity === '0') continue;
-        const ang = open * 0.075, J = JAW[f.k];
+        const ang = open * 0.12, J = JAW[f.k];
         const dl = jawPath(f.segL, J, ang);
         f.line.setAttribute('d', dl); f.glows.forEach((gl) => gl.setAttribute('d', dl)); f.fill.setAttribute('d', jawPath(f.segF, J, ang));
+        f.lipLo.setAttribute('d', lipD(rotLower(J, ang)));
       }
       waves.forEach((p, i) => {
         const span = P.gap * waves.length, r = 30 + ((T * P.speed + i * P.gap) % span), op = Math.max(0, 1 - r / (span + 20)) * talking;
@@ -161,15 +182,24 @@ export function Profile() {
     const ctl = profileCtl; ctl.draw = draw;
     return loop.add((t) => { if (ctl.active) draw(t); });
   }, []);
-  const face = (k, on) => (
-    <g className={`pf-${k}`} style={{ opacity: on ? 1 : 0 }}>
-      <g fill="none" stroke="#9FB0FF" strokeLinejoin="round">{GLOW.map(([w, o]) => <path key={w} className="pg" d={ART[k].line.dw} strokeWidth={w} strokeOpacity={o} />)}</g>
-      <path className="pf" d={ART[k].fill.dw} fill={BODY} />
-      <path className="pl" d={ART[k].line.dw} fill={CREAM} />
-    </g>
-  );
+  const face = (k, on) => {
+    const J = JAW[k], [bx, by, bw, bh] = J.box;
+    return (
+      <g className={`pf-${k}`} style={{ opacity: on ? 1 : 0 }}>
+        <defs><mask id={`lipMask-${k}`} maskUnits="userSpaceOnUse" x="0" y="0" width="1600" height="900"><rect x="0" y="0" width="1600" height="900" fill="#fff" /><rect x={bx} y={by} width={bw} height={bh} fill="#000" /></mask></defs>
+        <g className="pg-wrap" filter="url(#profGlow)" opacity="0.42"><path className="pg" d={ART[k].line.dw} fill="#9FB0FF" stroke="#9FB0FF" strokeWidth="4" /></g>
+        <path className="pf" d={ART[k].fill.dw} fill={BODY} />
+        <path className="pl" d={ART[k].line.dw} fill={CREAM} mask={`url(#lipMask-${k})`} />
+        <g fill="none" stroke={CREAM} strokeWidth="3.3" strokeLinecap="round" strokeLinejoin="round">
+          {J.upper && <path className="lip-up" d={lipD(J.upper)} />}
+          <path className="lip-lo" d={lipD(J.lower)} />
+        </g>
+      </g>
+    );
+  };
   return (
     <g id="L-profile" ref={ref} className="profile" strokeLinecap="round" strokeLinejoin="round">
+      <defs><filter id="profGlow" x="-20%" y="-20%" width="140%" height="140%"><feGaussianBlur stdDeviation="7" /></filter></defs>
       <g fill="none" className="say-waves">{Array.from({ length: 6 }, (_, i) => <path key={i} className="say-w" stroke={COLORS.frequency} />)}</g>
       {face('profCalm', true)}
       {face('profAngry', false)}
@@ -179,14 +209,13 @@ export function Profile() {
 
 /* ---------- POV room (What Surrounds You) — world y offset 2000 ----------
    Built on Zing's empty-room drawing (flipped): door on the RIGHT wall, window on the back wall at left.
-   The whole room is filled with the same navy as the people and objects, so things in front simply
-   hide the lines behind them (no stars or wall lines show through). */
+   Walls, floor and ceiling are outline only (the starry sky shows through). The people, clutter, door and
+   curtains are filled so they hide the lines behind them. */
 export const ROOM_FILL = '#0C1342';
 export function Room() {
   const Y = 2000, L = (x1, y1, x2, y2) => <line x1={x1} y1={y1 + Y} x2={x2} y2={y2 + Y} />;
   return (
     <g id="L-room" className="room" strokeLinecap="round" strokeLinejoin="round">
-      <rect x="-3000" y={Y - 2500} width="7000" height="5000" fill={ROOM_FILL} />
       {/* room shell: back wall and the four corner lines running off-screen */}
       <g fill="none" stroke={CREAM} strokeOpacity="0.7" strokeWidth="2.4">
         <rect x="240" y={180 + Y} width="520" height="290" />
@@ -194,7 +223,7 @@ export function Room() {
         {L(240, 470, 240 - 2400, 470 + 0.867 * 2400)}{L(760, 470, 760 + 2400, 470 + 0.867 * 2400)}
       </g>
       {/* window (back wall, left), from Zing's overlays: curtains shut when tense, tied back when calm */}
-      <g className="calm-view"><Art k="roomView" line={COLORS.practice} glow={false} /></g>
+      <g className="calm-view"><WindowView Y={Y} /></g>
       <g className="curtains-open"><Art k="roomCurtOpen" fill="none" glow={false} /></g>
       <g className="curtains-shut"><Art k="roomCurtShut" fill={ROOM_FILL} glow={false} /></g>
       {/* the family picture: crooked when tense, straight when calm */}
@@ -207,7 +236,7 @@ export function Room() {
       {/* the two tense people (centre-right) */}
       <g className="tense"><Art k="roomTense" fill={ROOM_FILL} line="#FF8A7A" glowColor="#FF6B5E" /></g>
       {/* the angry person stands in the doorway, behind the open door, leaning out to shake a fist */}
-      <g className="angry"><g transform={`rotate(-7 840 ${590 + Y})`}>
+      <g className="angry"><g transform={`rotate(-6 740 ${590 + Y})`}>
         <g className="angry-down"><Art k="roomAngryDown" fill={ROOM_FILL} line="#FF8A7A" glowColor="#FF6B5E" /></g>
         <g className="angry-up" style={{ opacity: 0 }}><Art k="roomAngryUp" fill={ROOM_FILL} line="#FF8A7A" glowColor="#FF6B5E" /></g>
       </g></g>
@@ -221,6 +250,29 @@ export function Room() {
       </g>
       {/* the viewer: back of the head */}
       <g className="pov-person"><Art k="pov" fill={ROOM_FILL} /></g>
+    </g>
+  );
+}
+
+// The view through the window when the room is calm: hills, three trees and a low sun, in the same line style.
+function WindowView({ Y }) {
+  const x0 = 293, x1 = 420, y0 = 2222 - 2000 + Y, y1 = 2410 - 2000 + Y;
+  const tree = (x, base, h) => (
+    <g key={x}>
+      <path d={`M${x} ${base} L${x} ${base - h * 0.35}`} />
+      <path d={`M${x} ${base - h} C${x + h * 0.42} ${base - h * 0.62} ${x + h * 0.36} ${base - h * 0.3} ${x} ${base - h * 0.32} C${x - h * 0.36} ${base - h * 0.3} ${x - h * 0.42} ${base - h * 0.62} ${x} ${base - h} Z`} fill="rgba(54,214,180,0.10)" />
+    </g>
+  );
+  return (
+    <g>
+      <defs><clipPath id="winClip"><rect x={x0} y={y0} width={x1 - x0} height={y1 - y0} /></clipPath></defs>
+      <rect x={x0} y={y0} width={x1 - x0} height={y1 - y0} fill="#0E1A4A" opacity="0.65" />
+      <g clipPath="url(#winClip)" fill="none" stroke={COLORS.practice} strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+        <circle cx={x0 + 92} cy={y0 + 62} r="13" fill="rgba(255,212,59,0.18)" stroke="#FFD43B" />
+        <path d={`M${x0 - 10} ${y1 - 55} Q${x0 + 40} ${y1 - 92} ${x0 + 85} ${y1 - 62} T${x1 + 10} ${y1 - 70}`} />
+        <path d={`M${x0 - 10} ${y1 - 25} Q${x0 + 55} ${y1 - 55} ${x1 + 10} ${y1 - 32}`} strokeOpacity="0.7" />
+        {tree(x0 + 28, y1 - 60, 56)}{tree(x0 + 52, y1 - 66, 42)}{tree(x0 + 104, y1 - 58, 50)}
+      </g>
     </g>
   );
 }

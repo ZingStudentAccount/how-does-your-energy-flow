@@ -1,6 +1,7 @@
 // Every visual layer of the scene, drawn in "world" space (x 0–1000, figure ~74–1470).
 // Layers take a `pfx` so the Part Four model can draw a second, seated copy.
 import { useEffect, useRef } from 'react';
+import { director, go } from '../engine/director.js';
 import { LANDMARKS } from '../lib/figure.js';
 import { meridians, MERIDIAN_ORDER, MERIDIAN_COLORS } from '../lib/meridians.js';
 import { smooth } from '../lib/geom.js';
@@ -52,22 +53,12 @@ export function Meridians({ pfx = '', onPick }) {
 
 // Simplified network for the seated pose (Part Four).
 export function MeridiansSeated({ pfx }) {
-  // Hand-placed on Zing's seated drawing: arms, torso and folded legs. Clipped to the body so nothing floats outside.
-  const half = [
-    [[338, 600], [334, 700], [326, 820], [312, 930], [290, 1005]],
-    [[356, 610], [350, 710], [344, 820], [332, 930], [312, 1000]],
-    [[478, 545], [470, 680], [464, 820], [462, 940]],
-    [[440, 560], [420, 700], [412, 840], [418, 960]],
-    [[440, 975], [360, 1000], [270, 1040], [200, 1070]],
-    [[470, 1060], [380, 1085], [290, 1110], [220, 1120]],
-  ];
-  const L = [...half, ...half.map((pts) => pts.map(([x, y]) => [1000 - x, y]))];
-  const cols = Object.values(MERIDIAN_COLORS);
-  const a = ART.seated.fill;
+  // Traced from Zing's own seated infographic figure and fitted to the seated drawing; clipped to the body.
+  const a = ART.seated.fill, m = ART.seatedMeridians.line;
   return (
-    <g id={`${pfx}meridians`} className="meridians">
+    <g id={`${pfx}meridians`} className="meridians seated-mer">
       <defs><clipPath id={`${pfx}merClipS`}><path d={a.d} transform={`matrix(${a.m.join(' ')})`} /></clipPath></defs>
-      <g clipPath={`url(#${pfx}merClipS)`}>{L.map((p, i) => <path key={i} className="route seated" d={smooth(p)} style={{ '--mc': cols[i % cols.length] }} pathLength="1" />)}</g>
+      <g clipPath={`url(#${pfx}merClipS)`}><path d={m.d} transform={`matrix(${m.m.join(' ')})`} fill="#FF6B5E" opacity="0.9" /></g>
     </g>
   );
 }
@@ -180,7 +171,7 @@ export function Kundalini({ pose = 'stand', pfx = '', on = false }) {
   return (
     <g id={`${pfx}kundalini`} ref={ref} className="kundalini">
       <defs>
-        <linearGradient id={`${pfx}snakeG`} x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="#7FF0A8" /><stop offset="0.5" stopColor="#2FB866" /><stop offset="1" stopColor="#14713F" /></linearGradient>
+        <filter id={`${pfx}snakeBlur`} x="-30%" y="-30%" width="160%" height="160%"><feGaussianBlur stdDeviation="8" /></filter>
         <clipPath id={`${pfx}sushClip`}><rect className="sush-wipe" x="440" y={c.crown - 20} width="120" height={c.root - c.crown + 60} /></clipPath>
         <Feather id={`${pfx}sushG`} color="#FFFFFF" inner={0.5} />
         <pattern id={`${pfx}scalePat`} patternUnits="userSpaceOnUse" width={ART_META.scales.tile[0]} height={ART_META.scales.tile[1]}>
@@ -196,11 +187,16 @@ export function Kundalini({ pose = 'stand', pfx = '', on = false }) {
       <circle className="ida-tip" r="0" fill="#C9D7FF" style={{ filter: 'drop-shadow(0 0 8px #C9D7FF)' }} />
       <circle className="pin-tip" r="0" fill="#FFB45E" style={{ filter: 'drop-shadow(0 0 8px #FFB45E)' }} />
       <g className="snake" opacity={on ? 1 : 0}>
-        <g className="sglow" fill="none" stroke="#5CF08F" strokeLinejoin="round">{[[26, 0.04], [16, 0.07], [9, 0.1]].map(([w, o]) => <path key={w} className="sbelly" strokeWidth={w} strokeOpacity={o} />)}</g>
-        <path className="sbody" fill={`url(#${pfx}snakeG)`} stroke="#0A4A26" strokeWidth="1.4" strokeLinejoin="round" />
+        {/* one soft, blurred glow behind the whole snake */}
+        <g className="sglow" filter={`url(#${pfx}snakeBlur)`} opacity="0.55"><path className="sbelly" fill="#5CF08F" stroke="#5CF08F" strokeWidth="10" strokeLinejoin="round" /></g>
+        {/* body and head share exactly one green, so the neck joins seamlessly */}
+        <path className="sbody" fill={SNAKE} stroke="#0A4A26" strokeWidth="1.4" strokeLinejoin="round" />
         <path className="sbody-scales" fill={`url(#${pfx}scalePat)`} opacity="0.28" />
         <g className="shead">
-          <Art k="snakeHead" fill="#3DCB7E" line="#0A4A26" glow={false} />
+          <Art k="snakeHead" fill={SNAKE} line="#0A4A26" glow={false} />
+          {/* the same scale texture continues over the head */}
+          <path d={ART.snakeHead.fill.d} transform={`matrix(${ART.snakeHead.fill.m.join(' ')})`} fill={`url(#${pfx}scalePat)`} opacity="0.28" />
+          <path d={ART.snakeHead.line.d} transform={`matrix(${ART.snakeHead.line.m.join(' ')})`} fill="#0A4A26" />
           <path className="stongue" d="M0 0" fill="none" />
         </g>
       </g>
@@ -209,6 +205,7 @@ export function Kundalini({ pose = 'stand', pfx = '', on = false }) {
 }
 
 /* Closed Catmull-Rom curve through points, as smooth cubic Béziers */
+export const SNAKE = '#3DCB7E';
 export function closedCurve(P) {
   const n = P.length, f = (v) => v.toFixed(1);
   let d = `M${f(P[0][0])} ${f(P[0][1])}`;
@@ -365,8 +362,10 @@ export function Merkaba({ pose = 'stand', pfx = '' }) {
     draw(last);
     return loop.add((t) => { if (ctl.active) draw(t); });
   }, [pose, pfx]);
-  const tet = (cls, fill) => (
-    <g className={cls}>
+  // On the sun / earth slides you can click a prism to switch to the other one
+  const pick = (n) => () => { const c = director.cur, st = director.steps[c.s]; if (st?.id === 'merkaba' && c.i <= 2 && c.i !== n) go(c.s, n); };
+  const tet = (cls, fill, n) => (
+    <g className={cls} onClick={pfx ? undefined : pick(n)} style={{ cursor: pfx ? undefined : 'pointer' }}>
       {FACES.map((_, i) => <polygon key={i} fill={fill} />)}
       {EDGES.map((_, i) => <line key={i} stroke="#FFFFFF" strokeWidth="2.4" strokeLinecap="round" />)}
     </g>
@@ -378,8 +377,8 @@ export function Merkaba({ pose = 'stand', pfx = '' }) {
         <linearGradient id={`${pfx}glassDn`} x1="1" y1="1" x2="0" y2="0"><stop offset="0" stopColor="#C9D7FF" stopOpacity="0.14" /><stop offset="1" stopColor="#8FA0FF" stopOpacity="0.03" /></linearGradient>
       </defs>
       <ellipse className="disc" fill="none" stroke="#DCE4FF" strokeWidth="3" />
-      {tet('mk-up', `url(#${pfx}glassUp)`)}
-      {tet('mk-dn', `url(#${pfx}glassDn)`)}
+      {tet('mk-up', `url(#${pfx}glassUp)`, 1)}
+      {tet('mk-dn', `url(#${pfx}glassDn)`, 2)}
     </g>
   );
 }

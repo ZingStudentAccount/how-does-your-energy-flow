@@ -474,3 +474,14 @@ html.star-cursor, html.star-cursor * { cursor: none !important; }
 
 .ways-top { justify-content: flex-start; padding-top: 9vh; gap: 3vh; }
 .ways-top .three-btn .gsym { width: 96px; height: 96px; }
+
+.gs-petal-l, .gs-petal-r { transform-box: view-box; transform-origin: 60px 86px; animation: petalL 4.5s ease-in-out infinite; }
+.gs-petal-r { animation-name: petalR; }
+@keyframes petalL { 0%, 100% { transform: rotate(0deg); } 50% { transform: rotate(-11deg); } }
+@keyframes petalR { 0%, 100% { transform: rotate(0deg); } 50% { transform: rotate(11deg); } }
+@media (prefers-reduced-motion: reduce) { .gs-petal-l, .gs-petal-r { animation: none; } }
+
+/* moving-meditation flipbook: quick cross-fade between frames, soft glow */
+.flip-fig .mf { transition: opacity .12s linear; }
+.flip-fig .flip-face { transition: opacity .2s; }
+.flip-fig { filter: drop-shadow(0 0 5px rgba(159,176,255,.45)) drop-shadow(0 0 14px rgba(159,176,255,.18)); }

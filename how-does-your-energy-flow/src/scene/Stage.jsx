@@ -1,7 +1,7 @@
 // The one SVG scene. Every layer is wrapped in <g id="L-name"> and faded in/out by the director.
 import { useEffect, useRef } from 'react';
 import { gsap } from 'gsap';
-import Figure, { Face, MoveFigure, RigFigure, CREAM } from './Figure.jsx';
+import Figure, { Face, MoveFigure, FlipFigure, CREAM } from './Figure.jsx';
 import { LANDMARKS } from '../lib/figure.js';
 import { Meridians, Chakras, Kundalini, Tree, Aura, Torus, Merkaba, Feather, sefirotFor } from './layers.jsx';
 import { Brain, ThoughtWaves, Profile, Room, Ribbons, MeditateFX, BreathFX, Bowl } from './scenes2.jsx';
@@ -60,7 +60,7 @@ export default function Stage() {
         </g>
         <g id="L-fig-seated"><Figure id="fig-seated" pose="seated" face="calm" /></g>
         <g id="L-fig-move"><MoveFigure id="fig-move" /></g>
-        <g id="L-fig-rig"><RigFigure id="fig-rig" pose="stand" rigRef={stageApi.moveRig} face /></g>
+        <g id="L-fig-rig"><FlipFigure id="fig-rig" /></g>
         <g id="L-profile"><Profile /></g>
         <g id="L-brain"><Brain /></g>
         <g id="L-thoughts"><ThoughtWaves /></g>
