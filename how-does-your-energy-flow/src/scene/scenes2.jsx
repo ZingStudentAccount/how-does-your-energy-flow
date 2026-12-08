@@ -97,75 +97,62 @@ function ring(cx, cy, r, jag, ph) {
 }
 
 /* ---------- Profile (What You Say), facing right ----------
-   One drawing at a time (calm, or angry for harsh words). The mouth really moves: the lower lip and jaw
-   of the traced outline are gently rotated open around the jaw hinge each frame, so nothing swaps or jumps. */
+   Redrawn as one smooth outline traced from the ChatGPT profile, so the mouth is real geometry:
+   the lower lip, chin and jaw swing open around the jaw hinge and the lips part at the mouth corner.
+   Harsh words: the brow tilts down into a frown and the mouth opens wider and faster. */
 export const profileCtl = { mood: 0, talk: 1, fast: 0 };
-const MOUTH = [790, 392];
-// Each face: the traced outline is hidden inside a small box around the lips, and re-drawn there as
-// two simple lip lines. Opening the mouth rotates the lower lip (and the chin/jaw below it) around the jaw hinge,
-// so the lips really part instead of the whole drawing swapping.
-const JAW = {
-  profCalm: {
-    hinge: [650, 330], lip: 395, box: [744, 367, 44, 31],
-    upper: [[773, 366], [776.5, 371.5], [771, 376.5], [760, 378], [749, 378.6]],
-    lower: [[749, 378.6], [762, 379.2], [771, 380], [775.5, 384.5], [772, 392], [765.5, 398]], corner: 749,
-  },
-  profAngry: {
-    hinge: [650, 330], lip: 407, box: [716, 386, 76, 23],
-    upper: [[731, 386.2], [724, 389]],
-    lower: [[724, 389], [745, 389.5], [765, 391.5], [779, 395.5], [782.5, 399.5], [777, 405.5], [774.5, 409]], corner: 724,
-  },
-};
-const lipD = (pts) => 'M' + pts.map((q) => q[0].toFixed(1) + ' ' + q[1].toFixed(1)).join(' L');
-function rotLower(J, ang) {
-  const [hx, hy] = J.hinge;
-  return J.lower.map(([x, y]) => {
-    const w = sstep((x - J.corner) / 16), a = ang * w, dx = x - hx, dy = y - hy;
+const PD = ART.profDraw, PTS = PD.pts;
+// the point where the lips meet at the front, and where the mouth corner sits inside the face
+const STOMION = PTS.reduce((best, p, i) => (p[1] > 372 && p[1] < 382 && p[0] > 760 && (best < 0 || Math.abs(p[1] - 377) < Math.abs(PTS[best][1] - 377)) ? i : best), -1);
+const CORNER = [751, 380.5], HINGE = [652, 332], MOUTH = [790, 380];
+const sstep = (t) => (t <= 0 ? 0 : t >= 1 ? 1 : t * t * (3 - 2 * t));
+function curveD(P) {
+  const f = (v) => v.toFixed(1);
+  let d = `M${f(P[0][0])} ${f(P[0][1])}`;
+  for (let i = 0; i < P.length - 1; i++) {
+    const p0 = P[Math.max(i - 1, 0)], p1 = P[i], p2 = P[i + 1], p3 = P[Math.min(i + 2, P.length - 1)];
+    d += ` C${f(p1[0] + (p2[0] - p0[0]) / 6)} ${f(p1[1] + (p2[1] - p0[1]) / 6)} ${f(p2[0] - (p3[0] - p1[0]) / 6)} ${f(p2[1] - (p3[1] - p1[1]) / 6)} ${f(p2[0])} ${f(p2[1])}`;
+  }
+  return d;
+}
+// rotate the lower face open by `ang`; the effect fades out down the front of the neck
+function openFace(ang) {
+  const [hx, hy] = HINGE, c = Math.cos(ang), s = Math.sin(ang);
+  const lower = PTS.slice(STOMION).map(([x, y], k) => {
+    const w = (1 - sstep((y - 425) / 45)) * sstep((x - 640) / 50) * (k === 0 ? 1 : 1);
+    const a = ang * w, dx = x - hx, dy = y - hy;
     return [hx + dx * Math.cos(a) - dy * Math.sin(a), hy + dx * Math.sin(a) + dy * Math.cos(a)];
   });
-}
-const parseD = (dw) => dw.split(/(?=[MLCZ])/).map((seg) => [seg[0], seg.slice(1).trim() ? seg.slice(1).trim().split(/\s+/).map(Number) : []]);
-const sstep = (t) => (t <= 0 ? 0 : t >= 1 ? 1 : t * t * (3 - 2 * t));
-function jawPath(segs, { hinge: [hx, hy], lip }, ang) {
-  const c = Math.cos(ang), sn = Math.sin(ang);
-  let out = '';
-  for (const [k, n] of segs) {
-    out += k;
-    for (let i = 0; i < n.length; i += 2) {
-      let x = n[i], y = n[i + 1];
-      // only the lower lip, chin and jaw move; the effect fades out toward the neck and the back of the head
-      const f = sstep((y - lip + 3) / 8) * sstep((x - 640) / 60) * (1 - sstep((y - 440) / 40));
-      if (f > 0 && ang) { const dx = x - hx, dy = y - hy, a = ang * f; x = hx + dx * Math.cos(a) - dy * Math.sin(a); y = hy + dx * Math.sin(a) + dy * Math.cos(a); }
-      out += (i ? ' ' : '') + x.toFixed(1) + ' ' + y.toFixed(1);
-    }
-  }
-  return out;
+  void c; void s;
+  return lower;
 }
 export function Profile() {
   const ref = useRef();
   useEffect(() => {
     const g = ref.current, waves = g.querySelectorAll('.say-w'), reduce = reduceMotion();
-    const faces = ['profCalm', 'profAngry'].map((k) => ({
-      k, el: g.querySelector(`.pf-${k}`), segL: parseD(ART[k].line.dw), segF: parseD(ART[k].fill.dw),
-      line: g.querySelector(`.pf-${k} .pl`), fill: g.querySelector(`.pf-${k} .pf`), glows: g.querySelectorAll(`.pf-${k} .pg`),
-      lipLo: g.querySelector(`.pf-${k} .lip-lo`),
-    }));
-    let shown = null;
+    const line = g.querySelector('.pd-line'), glow = g.querySelector('.pd-glow'), fill = g.querySelector('.pd-fill'), brow = g.querySelector('.pd-brow');
+    const upper = PTS.slice(0, STOMION);
+    let browT = 0;
     const at = (m) => { const lo = Math.max(-2, Math.min(1, Math.floor(m))), t = m - lo, A = WAVE_MOODS[lo].ring, B = WAVE_MOODS[lo + 1].ring; return { gap: A.gap + (B.gap - A.gap) * t, speed: A.speed + (B.speed - A.speed) * t, wob: A.wob + (B.wob - A.wob) * t, width: A.width + (B.width - A.width) * t, color: mixHex(WAVE_MOODS[lo].color, WAVE_MOODS[lo + 1].color, t) }; };
     const draw = (time) => {
       const T = reduce ? 0 : time / 1000, m = Math.max(-2, Math.min(2, profileCtl.mood)), talking = profileCtl.talk, P = at(m);
-      const want = m < -0.5 ? 'profAngry' : 'profCalm';
-      if (want !== shown) { shown = want; faces.forEach((f) => gsap.to(f.el, { opacity: f.k === want ? 1 : 0, duration: 0.35, overwrite: true })); }
-      // speech rhythm: two overlapping beats so it never looks mechanical
-      const rate = m < 0 ? 1.5 : 1;
-      const open = reduce ? 0 : talking * Math.max(0, 0.6 * Math.sin(T * 7.5 * rate) + 0.4 * Math.sin(T * 4.3 * rate + 1));
-      for (const f of faces) {
-        if (f.k !== shown && f.el.style.opacity === '0') continue;
-        const ang = open * 0.12, J = JAW[f.k];
-        const dl = jawPath(f.segL, J, ang);
-        f.line.setAttribute('d', dl); f.glows.forEach((gl) => gl.setAttribute('d', dl)); f.fill.setAttribute('d', jawPath(f.segF, J, ang));
-        f.lipLo.setAttribute('d', lipD(rotLower(J, ang)));
-      }
+      const harsh = Math.max(0, Math.min(1, -m / 1.5));
+      // speech rhythm: overlapping beats; harsh words are faster and open wider
+      const rate = 1 + harsh * 0.6;
+      const beat = Math.max(0, 0.6 * Math.sin(T * 7.5 * rate) + 0.4 * Math.sin(T * 4.3 * rate + 1));
+      const open = reduce ? 0 : talking * beat;
+      const ang = open * (0.11 + harsh * 0.05) + harsh * 0.03;
+      const lower = openFace(ang);
+      // outline: upper face → in along the upper lip to the mouth corner → back out along the lower lip → chin and neck
+      const u = upper[upper.length - 1], l0 = lower[0], mid = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
+      const out = [...upper, mid(u, CORNER, 0.5), mid(u, CORNER, 0.85), CORNER, mid(CORNER, l0, 0.15), mid(CORNER, l0, 0.5), ...lower];
+      const d = curveD(out);
+      line.setAttribute('d', d); glow.setAttribute('d', d);
+      // fill: the same face with the mouth closed across the front (so the inside of the mouth stays dark), then off-screen
+      fill.setAttribute('d', curveD([...upper, ...lower]) + ` L${PTS[PTS.length - 1][0]} 900 L${PTS[0][0]} 900 Z`);
+      // brow: eases into a frown for harsh words
+      browT += (harsh - browT) * 0.08;
+      brow.setAttribute('transform', `rotate(${(browT * 14).toFixed(2)} 742 228) translate(0 ${(browT * 5).toFixed(2)})`);
       waves.forEach((p, i) => {
         const span = P.gap * waves.length, r = 30 + ((T * P.speed + i * P.gap) % span), op = Math.max(0, 1 - r / (span + 20)) * talking;
         const N = 34, pts = [];
@@ -182,27 +169,16 @@ export function Profile() {
     const ctl = profileCtl; ctl.draw = draw;
     return loop.add((t) => { if (ctl.active) draw(t); });
   }, []);
-  const face = (k, on) => {
-    const J = JAW[k], [bx, by, bw, bh] = J.box;
-    return (
-      <g className={`pf-${k}`} style={{ opacity: on ? 1 : 0 }}>
-        <defs><mask id={`lipMask-${k}`} maskUnits="userSpaceOnUse" x="0" y="0" width="1600" height="900"><rect x="0" y="0" width="1600" height="900" fill="#fff" /><rect x={bx} y={by} width={bw} height={bh} fill="#000" /></mask></defs>
-        <g className="pg-wrap" filter="url(#profGlow)" opacity="0.42"><path className="pg" d={ART[k].line.dw} fill="#9FB0FF" stroke="#9FB0FF" strokeWidth="4" /></g>
-        <path className="pf" d={ART[k].fill.dw} fill={BODY} />
-        <path className="pl" d={ART[k].line.dw} fill={CREAM} mask={`url(#lipMask-${k})`} />
-        <g fill="none" stroke={CREAM} strokeWidth="3.3" strokeLinecap="round" strokeLinejoin="round">
-          {J.upper && <path className="lip-up" d={lipD(J.upper)} />}
-          <path className="lip-lo" d={lipD(J.lower)} />
-        </g>
-      </g>
-    );
-  };
+  const mt = (o) => `matrix(${o.m.join(' ')})`;
   return (
     <g id="L-profile" ref={ref} className="profile" strokeLinecap="round" strokeLinejoin="round">
       <defs><filter id="profGlow" x="-20%" y="-20%" width="140%" height="140%"><feGaussianBlur stdDeviation="7" /></filter></defs>
       <g fill="none" className="say-waves">{Array.from({ length: 6 }, (_, i) => <path key={i} className="say-w" stroke={COLORS.frequency} />)}</g>
-      {face('profCalm', true)}
-      {face('profAngry', false)}
+      <path className="pd-fill" fill={BODY} />
+      <g filter="url(#profGlow)" opacity="0.45"><path className="pd-glow" fill="none" stroke="#9FB0FF" strokeWidth="6" /></g>
+      <path className="pd-line" fill="none" stroke={CREAM} strokeWidth="3.6" />
+      <path d={PD.feat.d} transform={mt(PD.feat)} fill={CREAM} />
+      <g className="pd-brow"><path d={PD.brow.d} transform={mt(PD.brow)} fill={CREAM} /></g>
     </g>
   );
 }

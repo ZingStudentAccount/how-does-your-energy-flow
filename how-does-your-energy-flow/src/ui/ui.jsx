@@ -33,7 +33,7 @@ export function GroupSymbol({ kind, colors = GROUP_COLORS[kind] || ['#7FE3FF'], 
         <path className="gs-wave" d="M18 80 C32.4 46.4 46.8 46.4 58.8 60.8 C70.8 75.2 82.8 80 99.6 41.6" pathLength="1" />
         <path d="M82.8 45.2 L103.2 38 L105.6 58.4" />
         {/* the echo underneath: the same curve, smaller, so both lines share one angle */}
-        <path className="gs-wave2" d="M18 80 C32.4 46.4 46.8 46.4 58.8 60.8 C70.8 75.2 82.8 80 99.6 41.6" transform="translate(8 54) scale(0.5)" strokeWidth="5.2" strokeOpacity="0.45" pathLength="1" />
+        <path className="gs-wave2" d="M18 80 C32.4 46.4 46.8 46.4 58.8 60.8 C70.8 75.2 82.8 80 99.6 41.6" transform="translate(26 56) scale(0.5)" strokeWidth="5.2" strokeOpacity="0.45" pathLength="1" />
       </g>}
       {kind === 'fields' && <g fill="none" stroke={`url(#${id})`} strokeWidth="3.4" strokeLinecap="round">
         <circle cx="60" cy="60" r="34" fill={`url(#${id}r)`} stroke="none" className="gs-glow" />
